@@ -1,0 +1,145 @@
+{
+  "session": "1613d0f5-91d0-4608-ad0c-61a242f22b21",
+  "steps": [
+    {
+      "step": "available oag sets",
+      "data": [
+        {
+          "id": "16419e11-d759-4517-a1e1-a0b5d479d703",
+          "title": "สำนักงานอัยการสูงสุด · นายช่างโยธา — สำนักงานอัยการสูงสุด 9/12/2569",
+          "target_count": 1,
+          "item_count": 1
+        },
+        {
+          "id": "13a95ef8-dfea-45ce-90d1-9cea363ea644",
+          "title": "สำนักงานอัยการสูงสุด · ชุดสอบ 100 ข้อ (ทดสอบเฉลี่ยหัวข้อจริง)",
+          "target_count": 100,
+          "item_count": 100
+        }
+      ]
+    },
+    {
+      "step": "using set",
+      "data": {
+        "id": "13a95ef8-dfea-45ce-90d1-9cea363ea644",
+        "title": "สำนักงานอัยการสูงสุด · ชุดสอบ 100 ข้อ (ทดสอบเฉลี่ยหัวข้อจริง)",
+        "target_count": 100,
+        "item_count": 100
+      }
+    },
+    {
+      "step": "truth question count",
+      "data": 100
+    },
+    {
+      "step": "start attempt",
+      "data": {
+        "status": 200,
+        "attemptId": "4979676a-7067-4862-a308-3365564c635d",
+        "totalQuestions": 100,
+        "questionCount": 100
+      }
+    },
+    {
+      "step": "session load",
+      "data": {
+        "status": 200,
+        "total": 100,
+        "loaded": 100,
+        "statusField": "in_progress",
+        "leakedCorrectOrExplanation": 0,
+        "sampleKeys": [
+          "id",
+          "ordinal",
+          "stem",
+          "choices",
+          "media",
+          "topic"
+        ]
+      }
+    },
+    {
+      "step": "answer plan",
+      "data": {
+        "total": 100,
+        "expectedCorrect": 40,
+        "expectedWrong": 40,
+        "expectedBlank": 20,
+        "scorePercentExpected": 40
+      }
+    },
+    {
+      "step": "save draft answers",
+      "data": {
+        "status": 200,
+        "ok": true
+      }
+    },
+    {
+      "step": "mid-exam session",
+      "data": {
+        "status": 200,
+        "savedNonNull": 80,
+        "leaked": 0
+      }
+    },
+    {
+      "step": "submit response summary",
+      "data": {
+        "status": 200,
+        "correctCount": 40,
+        "totalQuestions": 100,
+        "scorePercent": 40,
+        "answersLen": 100
+      }
+    },
+    {
+      "step": "result verification",
+      "data": {
+        "resultStatus": 200,
+        "correctCount": 40,
+        "totalQuestions": 100,
+        "scorePercent": 40,
+        "actualCorrect": 40,
+        "actualWrong": 40,
+        "actualBlank": 20,
+        "expectedCorrect": 40,
+        "expectedWrong": 40,
+        "expectedBlank": 20,
+        "planMatches": "100/100",
+        "scoreOk": true,
+        "wrongWithExplanation": 40,
+        "wrongMissingExplanation": 0,
+        "wrongShowSelected": 40,
+        "wrongShowCorrect": 40,
+        "sampleWrong": [
+          {
+            "ordinal": 3,
+            "selectedKey": "a",
+            "correctKey": "b",
+            "explanationLen": 364,
+            "explanationPreview": "สำนักบริหารทรัพย์สินและอาคารสถานที่ (หรือหน่วยงานที่รับผิดชอบด้านบริหารอาคารและกายภาพของ สคช./อส.) มีหน้าที่รับผิดชอบโดย"
+          },
+          {
+            "ordinal": 4,
+            "selectedKey": "a",
+            "correctKey": "c",
+            "explanationLen": 280,
+            "explanationPreview": "บุคลากรในสำนักงานอัยการสูงสุดแบ่งเป็น ข้าราชการอัยการ และข้าราชการธุรการ โดยตำแหน่งสายงานช่างและสายสนับสนุนการบริหารงาน "
+          }
+        ],
+        "mismatches": []
+      }
+    },
+    {
+      "step": "post-submit session GET",
+      "data": {
+        "status": 404,
+        "error": "Attempt already submitted"
+      }
+    }
+  ],
+  "pass": true,
+  "attemptId": "4979676a-7067-4862-a308-3365564c635d",
+  "setId": "13a95ef8-dfea-45ce-90d1-9cea363ea644"
+}

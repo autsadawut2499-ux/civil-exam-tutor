@@ -1,0 +1,24 @@
+{
+  "agencySlug": "doh",
+  "title": "แนวทางออกข้อสอบนายช่างโยธา — กรมทางหลวง (ตัวอย่างโครงสร้าง)",
+  "guidelinesMarkdown": "ใส่ข้อความแนวทางเต็มที่คุณวางให้ AI อ่าน...",
+  "guidelinesPayload": {
+    "positionTitle": "นายช่างโยธา",
+    "examPurpose": "ทดสอบความรู้วิชาชีพที่ใช้ในหน้างาน",
+    "questionCountHint": 200,
+    "questionFormats": ["ปรนัย 4 ตัวเลือก"],
+    "difficultyRules": ["เน้นประยุกต์ใช้ในหน้างาน"],
+    "topicPriorities": [],
+    "prohibitedBehaviors": ["ห้ามอ้างกฎหมายที่ไม่เกี่ยวกับกรม"],
+    "language": "th"
+  },
+  "sections": [
+    {
+      "sectionKey": "scope",
+      "sortOrder": 1,
+      "title": "ขอบเขตเนื้อหา",
+      "bodyMarkdown": "รายละเอียดขอบเขต..."
+    }
+  ],
+  "publish": false
+}

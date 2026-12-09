@@ -1,0 +1,86 @@
+{
+  "result": {
+    "agency": {
+      "id": "65398d66-d1d4-4ebb-9861-ea5fa5641207",
+      "slug": "oag",
+      "title": "สำนักงานอัยการสูงสุด"
+    },
+    "subject": {
+      "id": "7a336ad7-67b1-4f79-bbd3-20402bd52321",
+      "slug": "foreman-civil@oag",
+      "title": "นายช่างโยธา — สำนักงานอัยการสูงสุด"
+    },
+    "guidelineRevisionNo": 1,
+    "sourceDocumentId": "4b5752b6-c978-4f6e-8ace-fba40736ee2f",
+    "setId": "13a95ef8-dfea-45ce-90d1-9cea363ea644",
+    "questionCount": 100
+  },
+  "summary": {
+    "set_id": "13a95ef8-dfea-45ce-90d1-9cea363ea644",
+    "title": "สำนักงานอัยการสูงสุด · ชุดสอบ 100 ข้อ (ทดสอบเฉลี่ยหัวข้อจริง)",
+    "target_count": 100,
+    "slug": "oag",
+    "agency_title": "สำนักงานอัยการสูงสุด",
+    "set_items": 100,
+    "central_bank_tagged": 100,
+    "distinct_stems": 100
+  },
+  "distribution": [
+    {
+      "syllabus_item_id": "1",
+      "n": 8
+    },
+    {
+      "syllabus_item_id": "10",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "11",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "12",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "13",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "14",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "2",
+      "n": 8
+    },
+    {
+      "syllabus_item_id": "3",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "4",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "5",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "6",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "7",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "8",
+      "n": 7
+    },
+    {
+      "syllabus_item_id": "9",
+      "n": 7
+    }
+  ]
+}

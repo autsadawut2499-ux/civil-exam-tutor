@@ -1,0 +1,37 @@
+import { getAgencySyllabusFromDb } from "@/modules/exam-syllabus/service";
+import { jsonError, jsonOk } from "@/lib/http";
+
+type RouteContext = { params: Promise<{ slug: string }> };
+
+export async function GET(request: Request, context: RouteContext) {
+  try {
+    const { slug } = await context.params;
+    const url = new URL(request.url);
+    const categories = url.searchParams.getAll("category");
+    const idsParam = url.searchParams.get("syllabus_item_ids");
+    const syllabusItemIds = idsParam
+      ? idsParam
+          .split(",")
+          .map((s) => Number.parseInt(s.trim(), 10))
+          .filter((n) => Number.isFinite(n))
+      : undefined;
+
+    const data = await getAgencySyllabusFromDb(slug, {
+      categories: categories.length > 0 ? categories : undefined,
+      syllabusItemIds,
+    });
+
+    if (!data.revision) {
+      return jsonError(
+        `กรม ${slug} ยังไม่มีแนวทาง published หรือยังไม่ได้ซิงก์ syllabus`,
+        404,
+      );
+    }
+
+    return jsonOk(data);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to load syllabus";
+    return jsonError(message, 404);
+  }
+}
