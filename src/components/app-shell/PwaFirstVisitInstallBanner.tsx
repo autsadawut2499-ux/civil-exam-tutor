@@ -1,11 +1,9 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
-  dismissInstallBanner,
-  hasDismissedInstallBanner,
-  isFirstVisitSession,
   markInstallAccepted,
   recordUserActivity,
 } from "@/lib/user-activity-store";
@@ -30,6 +28,15 @@ function isIos(): boolean {
     return false;
   }
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
+}
+
+function isMobileBrowser(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  const narrow = window.matchMedia("(max-width: 767px)").matches;
+  const mobileUa = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
+  return narrow || mobileUa;
 }
 
 let deferred: BeforeInstallPromptEvent | null = null;
@@ -73,6 +80,7 @@ function getDeferred() {
 }
 
 export function PwaFirstVisitInstallBanner() {
+  const pathname = usePathname();
   const bip = useSyncExternalStore(
     subscribeBip,
     getDeferred,
@@ -80,29 +88,31 @@ export function PwaFirstVisitInstallBanner() {
   );
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [manualHint, setManualHint] = useState(false);
 
+  // แสดงแจ้งเตือนชวนติดตั้งทุกครั้งที่เข้าหรือเปลี่ยนหน้าบนมือถือ (เมื่อยังไม่ได้เปิดในโหมด standalone)
   useEffect(() => {
     ensureBipListen();
-    if (isStandalone() || hasDismissedInstallBanner()) {
+    if (isStandalone() || !isMobileBrowser()) {
+      setOpen(false);
       return;
     }
-    // แสดงเมื่อเป็นครั้งแรก หรือยังไม่เคยปิดแบนเนอร์ — หน่วงสั้นๆ ให้ UI พร้อม
+    setManualHint(false);
     const timer = window.setTimeout(() => {
-      if (isStandalone() || hasDismissedInstallBanner()) {
+      if (isStandalone() || !isMobileBrowser()) {
         return;
       }
       setOpen(true);
-      recordUserActivity(
-        "install_prompt_shown",
-        isFirstVisitSession() ? "first_visit" : "return_undismissed",
-      );
-    }, 900);
+      recordUserActivity("install_prompt_shown", `mobile:${pathname || "/"}`);
+    }, 550);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [pathname]);
 
   if (!open || isStandalone()) {
     return null;
   }
+
+  const ios = isIos();
 
   async function onInstall() {
     if (busy) {
@@ -118,7 +128,6 @@ export function PwaFirstVisitInstallBanner() {
           markInstallAccepted();
           setOpen(false);
         } else {
-          dismissInstallBanner();
           setOpen(false);
         }
       } finally {
@@ -126,13 +135,11 @@ export function PwaFirstVisitInstallBanner() {
       }
       return;
     }
-    // iOS / เบราว์เซอร์ไม่มี BIP — เก็บสถานะแล้วแสดงคำใบ้ในแบนเนอร์
-    dismissInstallBanner();
-    setOpen(false);
+    setManualHint(true);
   }
 
   function onDismiss() {
-    dismissInstallBanner();
+    // ปิดเฉพาะหน้าปัจจุบัน — เมื่อเปลี่ยนหน้าจะแจ้งเตือนซ้ำอีกครั้ง
     setOpen(false);
   }
 
@@ -144,22 +151,32 @@ export function PwaFirstVisitInstallBanner() {
     >
       <div className="pwa-first-visit-banner-inner">
         <div className="pwa-first-visit-banner-copy">
-          <p className="pwa-first-visit-banner-title">ติดตั้งแอปลงเครื่อง</p>
+          <p className="pwa-first-visit-banner-title">
+            ติดตั้งแอปไว้บนหน้าจอมือถือ
+          </p>
           <p className="pwa-first-visit-banner-text">
-            {isIos()
-              ? "บน iPhone/iPad: แตะ Share แล้วเลือก Add to Home Screen เพื่อเปิดใช้งานแบบแอป"
-              : "เพิ่มศูนย์รวมข้อสอบนายช่างโยธาไว้บนหน้าจอ ใช้งานเร็วขึ้นทั้งมือถือและคอมพิวเตอร์"}
+            {ios
+              ? 'เปิดใช้งานเต็มจอแบบแอป: กดปุ่มแชร์ (Share) > "เพิ่มไปยังหน้าจอหลัก"'
+              : manualHint
+                ? 'แตะเมนูเบราว์เซอร์ (⋮) แล้วเลือก "ติดตั้งแอป" หรือ "เพิ่มลงหน้าจอหลัก"'
+                : "เพิ่มแอปติวสอบนายช่างโยธาลงหน้าจอหลัก ใช้งานเต็มจอและเปิดได้เร็วขึ้น"}
           </p>
         </div>
         <div className="pwa-first-visit-banner-actions">
-          {!isIos() ? (
+          {!ios ? (
             <button
               type="button"
               className="pwa-first-visit-banner-install tap-target"
               disabled={busy}
               onClick={() => void onInstall()}
             >
-              {busy ? "กำลังเปิด…" : "ติดตั้งเลย"}
+              {busy
+                ? "กำลังเปิด…"
+                : bip
+                  ? "ติดตั้งแอปทันที"
+                  : manualHint
+                    ? "ดูวิธีติดตั้งแล้ว"
+                    : "ติดตั้งแอป"}
             </button>
           ) : null}
           <button

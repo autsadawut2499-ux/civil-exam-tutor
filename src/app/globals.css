@@ -1001,12 +1001,12 @@ body:has(.app-simple-page) aside[aria-label="ติดตั้งแอป"] {
 .exam-feed-header {
   position: sticky;
   top: var(--app-chrome-top, 0px);
-  z-index: 6;
+  z-index: 20;
   flex-shrink: 0;
   background: #fff;
   border-bottom: 1px solid #e5e7eb;
   padding: 0.55rem 0.85rem 0.55rem;
-  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
@@ -1206,6 +1206,7 @@ body:has(.app-simple-page) aside[aria-label="ติดตั้งแอป"] {
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   content-visibility: auto;
   contain-intrinsic-size: auto 12rem;
+  scroll-margin-top: calc(var(--app-chrome-top, 3.55rem) + 8.5rem);
 }
 
 .exam-feed-stem {
@@ -5307,9 +5308,8 @@ html[data-viewport="mobile"] .app-simple-page {
 html[data-viewport="mobile"] body:has(.exam-feed-shell) .app-main {
   display: flex !important;
   flex-direction: column !important;
-  overflow-y: auto !important;
+  overflow-y: visible !important;
   overflow-x: clip !important;
-  -webkit-overflow-scrolling: touch;
   height: auto !important;
   max-height: none !important;
   min-height: 100dvh !important;
@@ -5324,8 +5324,15 @@ html[data-viewport="mobile"] .exam-feed-shell {
   overflow: visible !important;
 }
 
+html[data-viewport="mobile"] .exam-feed-header {
+  position: sticky !important;
+  top: var(--app-chrome-top, 3.55rem) !important;
+  z-index: 20 !important;
+}
+
 html[data-viewport="mobile"] .exam-feed-scroll {
   overflow-y: visible !important;
+  padding-top: 0.85rem !important;
   padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px)) !important;
 }
 
@@ -5699,6 +5706,10 @@ html[data-viewport="desktop"] .exam-feed-shell {
   min-height: 0 !important;
   overflow: hidden !important;
   border-radius: 1.25rem;
+}
+
+html[data-viewport="desktop"] .exam-feed-header {
+  top: 0;
 }
 
 html[data-viewport="desktop"] .exam-feed-scroll {
@@ -6107,9 +6118,8 @@ html[data-viewport="desktop"] .dashboard-footnote {
   body.exam-feed-active .app-main {
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
+    overflow-y: visible;
     overflow-x: clip;
-    -webkit-overflow-scrolling: touch;
     max-height: none;
     padding-bottom: 0;
   }
