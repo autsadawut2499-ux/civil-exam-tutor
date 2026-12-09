@@ -1,10 +1,11 @@
 import "server-only";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import {
   agencies,
+  attemptAnswers,
   examAttempts,
   learnerProfiles,
   questionSets,
@@ -213,6 +214,29 @@ export async function listLearnerExamHistory(
     .orderBy(desc(examAttempts.createdAt))
     .limit(limit);
 
+  const openIds = rows
+    .filter((r) => r.status === "in_progress")
+    .map((r) => r.attemptId);
+  const answeredByAttempt = new Map<string, number>();
+  if (openIds.length > 0) {
+    const counts = await db
+      .select({
+        attemptId: attemptAnswers.attemptId,
+        answered: sql<number>`count(*)::int`,
+      })
+      .from(attemptAnswers)
+      .where(
+        and(
+          inArray(attemptAnswers.attemptId, openIds),
+          sql`${attemptAnswers.selectedKey} is not null`,
+        ),
+      )
+      .groupBy(attemptAnswers.attemptId);
+    for (const row of counts) {
+      answeredByAttempt.set(row.attemptId, Number(row.answered) || 0);
+    }
+  }
+
   return rows.map((r) => ({
     attemptId: r.attemptId,
     setTitle: r.setTitle,
@@ -220,6 +244,10 @@ export async function listLearnerExamHistory(
     agencyTitle: r.agencyTitle,
     totalQuestions: r.totalQuestions,
     correctCount: r.correctCount,
+    answeredCount:
+      r.status === "in_progress"
+        ? (answeredByAttempt.get(r.attemptId) ?? 0)
+        : r.totalQuestions,
     status: r.status,
     submittedAt: r.submittedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),

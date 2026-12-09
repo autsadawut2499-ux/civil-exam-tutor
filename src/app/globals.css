@@ -1280,6 +1280,45 @@ body:has(.app-simple-page) aside[aria-label="ติดตั้งแอป"] {
   padding: 0.5rem 0 0.25rem;
 }
 
+.exam-feed-submit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+@media (min-width: 640px) {
+  .exam-feed-submit-row {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .exam-feed-submit-row > button {
+    flex: 1 1 0;
+  }
+}
+
+.exam-feed-save-later {
+  display: flex;
+  width: 100%;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #64748b;
+  border-radius: 999px;
+  background: #fff;
+  color: #334155;
+  font-size: 0.95rem;
+  font-weight: 700;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.exam-feed-save-later:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
 .exam-feed-submit {
   display: flex;
   width: 100%;
@@ -3726,8 +3765,12 @@ body:has(.history-screen) .app-main {
 }
 
 .history-status-open {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.history-detail-btn-continue {
+  background: linear-gradient(145deg, #ea580c 0%, #c2410c 100%);
 }
 
 .history-status-bad {

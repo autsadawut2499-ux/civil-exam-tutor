@@ -100,6 +100,7 @@ export function ExamPlayer({ attemptId }: Props) {
   const [answers, setAnswers] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [savingLater, setSavingLater] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
   const [timeByQuestion, setTimeByQuestion] = useState<Record<string, number>>(
@@ -555,8 +556,32 @@ export function ExamPlayer({ attemptId }: Props) {
     [focusQuestion, schedulePersistAnswers],
   );
 
+  async function saveForLater() {
+    if (!session || submitting || savingLater) {
+      return;
+    }
+    setSavingLater(true);
+    setError(null);
+    if (persistTimer.current) {
+      clearTimeout(persistTimer.current);
+      persistTimer.current = null;
+    }
+    if (activeQuestionId.current) {
+      bumpTime(activeQuestionId.current);
+    }
+    await persistAnswers(answersRef.current, { ...timesRef.current });
+    if (persistInFlight.current) {
+      await persistInFlight.current;
+    }
+    writeLocalPreferences({
+      inProgressAttemptId: attemptId,
+      inProgressSetTitle: session.title,
+    });
+    router.push("/history");
+  }
+
   async function submitExam() {
-    if (!session) {
+    if (!session || savingLater) {
       return;
     }
     const unanswered = session.totalQuestions - answeredCount;
@@ -801,14 +826,24 @@ export function ExamPlayer({ attemptId }: Props) {
         ))}
 
         <div className="exam-feed-submit-wrap">
-          <button
-            type="button"
-            onClick={() => void submitExam()}
-            disabled={submitting}
-            className="exam-feed-submit tap-target"
-          >
-            {submitting ? "กำลังส่ง…" : "ส่งชุดข้อสอบ"}
-          </button>
+          <div className="exam-feed-submit-row">
+            <button
+              type="button"
+              onClick={() => void saveForLater()}
+              disabled={submitting || savingLater}
+              className="exam-feed-save-later tap-target"
+            >
+              {savingLater ? "กำลังบันทึก…" : "ทำข้อสอบภายหลัง"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void submitExam()}
+              disabled={submitting || savingLater}
+              className="exam-feed-submit tap-target"
+            >
+              {submitting ? "กำลังส่ง…" : "ส่งชุดข้อสอบ"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

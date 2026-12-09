@@ -43,6 +43,8 @@ export type LearnerHistoryRow = {
   agencyTitle: string | null;
   totalQuestions: number;
   correctCount: number | null;
+  /** จำนวนข้อที่มีคำตอบค้างไว้ (ใช้กับสถานะ in_progress) */
+  answeredCount: number;
   status: string;
   submittedAt: string | null;
   createdAt: string;

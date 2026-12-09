@@ -174,8 +174,8 @@ export function HistoryScreen() {
                 <th scope="col">#</th>
                 <th scope="col">วันที่</th>
                 <th scope="col">หน่วยงาน</th>
-                <th scope="col">คะแนน</th>
-                <th scope="col">ดู</th>
+                <th scope="col">สถานะ</th>
+                <th scope="col">เปิด</th>
               </tr>
             </thead>
             <tbody>
@@ -191,11 +191,14 @@ export function HistoryScreen() {
                     row.status === "submitted" && row.correctCount != null;
                   const correct = row.correctCount ?? 0;
                   const totalQ = row.totalQuestions || 0;
+                  const answered = row.answeredCount ?? 0;
                   const percent = submitted
                     ? scorePercent(correct, totalQ)
                     : null;
                   const agencyLabel = shortAgencyLabel(row);
                   const isFocused = index === safeIndex;
+                  const continueLabel =
+                    answered > 0 ? "ทำต่อ" : "ทำข้อสอบ";
 
                   return (
                     <tr
@@ -224,6 +227,9 @@ export function HistoryScreen() {
                       <td className="history-td-score">
                         {percent != null ? (
                           <div className="history-score-stack">
+                            <span className="history-status history-status-done">
+                              ทำเสร็จแล้ว
+                            </span>
                             <span className="history-percent-pill">
                               {percent}%
                             </span>
@@ -234,10 +240,10 @@ export function HistoryScreen() {
                         ) : (
                           <div className="history-score-stack">
                             <span className="history-status history-status-open">
-                              ค้าง
+                              ทำภายหลัง
                             </span>
                             <span className="history-score-frac">
-                              —/{totalQ || "—"}
+                              ตอบแล้ว {answered}/{totalQ || "—"}
                             </span>
                           </div>
                         )}
@@ -254,10 +260,10 @@ export function HistoryScreen() {
                         ) : (
                           <Link
                             href={`/exam/${row.attemptId}`}
-                            className="history-detail-btn history-detail-btn-link"
+                            className="history-detail-btn history-detail-btn-link history-detail-btn-continue"
                             prefetch
                           >
-                            ทำต่อ
+                            {continueLabel}
                           </Link>
                         )}
                       </td>
