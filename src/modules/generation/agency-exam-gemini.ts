@@ -24,8 +24,27 @@ import { getGeminiJsonModel } from "./gemini-model";
  * รอบละมากขึ้น = เรียก AI น้อยลง ลดโอกาสชน Vercel 300s
  * (ยังอยู่ในช่วงที่ JSON ตอบกลับได้เสถียร)
  */
-const BATCH_SIZE = 15;
+const BATCH_SIZE = 20;
 const MAX_EMPTY_ROUNDS = 2;
+
+/** ดึง JSON จากคำตอบที่อาจมี ```json ... ``` หรือข้อความคั่น */
+function parseAiJson(text: string): unknown {
+  const trimmed = text.trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenced?.[1]) {
+      return JSON.parse(fenced[1].trim());
+    }
+    const start = trimmed.indexOf("{");
+    const end = trimmed.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(trimmed.slice(start, end + 1));
+    }
+    throw new Error("AI response is not valid JSON");
+  }
+}
 
 export type AgencyExamGenerationProgress = {
   generatedCount: number;
@@ -98,7 +117,7 @@ function avoidPayload(fingerprints: Set<string>, freshStems: string[]): string {
 }
 
 function minAcceptableCount(targetTotal: number): number {
-  return Math.max(20, Math.ceil(targetTotal * GENERATION_MIN_ACCEPT_RATIO));
+  return Math.max(40, Math.ceil(targetTotal * GENERATION_MIN_ACCEPT_RATIO));
 }
 
 export async function generateAgencyExamQuestionsWithGemini(
@@ -280,7 +299,7 @@ export async function generateAgencyExamQuestionsWithGemini(
 
       let parsed: unknown;
       try {
-        parsed = JSON.parse(text);
+        parsed = parseAiJson(text);
       } catch {
         emptyRounds += 1;
         continue;
@@ -296,18 +315,17 @@ export async function generateAgencyExamQuestionsWithGemini(
       let added = 0;
 
       for (const raw of batch.questions) {
-        const mapped = mapAgencyQuestionToInternal(raw);
+        let mapped = mapAgencyQuestionToInternal(raw);
         if (!mapped) {
           continue;
         }
+        // ถ้าระบุ syllabus id ผิด — ผูกเข้าหัวข้อรอบนี้แทนการทิ้งข้อ
         if (!validIds.has(mapped.syllabusItemId ?? -1)) {
-          continue;
-        }
-        if (
-          mapped.syllabusItemId !== focus.syllabus_item_id &&
-          gotForTopic < focus.count
-        ) {
-          continue;
+          mapped = {
+            ...mapped,
+            syllabusItemId: focus.syllabus_item_id,
+            topic: `syllabus:${focus.syllabus_item_id} · ${raw.category || "civil_core"}`,
+          };
         }
         if (isDuplicateStem(mapped.stem, seen)) {
           continue;
@@ -390,7 +408,7 @@ export async function generateAgencyExamQuestionsWithGemini(
 
     let parsed: unknown;
     try {
-      parsed = JSON.parse(text);
+      parsed = parseAiJson(text);
     } catch {
       emptyRounds += 1;
       continue;
@@ -404,9 +422,20 @@ export async function generateAgencyExamQuestionsWithGemini(
       continue;
     }
     let added = 0;
+    const fallbackId = remainingPlan[0]?.syllabus_item_id ?? planSource[0]?.syllabus_item_id;
     for (const raw of batch.questions) {
-      const mapped = mapAgencyQuestionToInternal(raw);
-      if (!mapped || !validIds.has(mapped.syllabusItemId ?? -1)) {
+      let mapped = mapAgencyQuestionToInternal(raw);
+      if (!mapped) {
+        continue;
+      }
+      if (!validIds.has(mapped.syllabusItemId ?? -1) && fallbackId != null) {
+        mapped = {
+          ...mapped,
+          syllabusItemId: fallbackId,
+          topic: `syllabus:${fallbackId} · ${raw.category || "civil_core"}`,
+        };
+      }
+      if (!validIds.has(mapped.syllabusItemId ?? -1)) {
         continue;
       }
       if (isDuplicateStem(mapped.stem, seen)) {

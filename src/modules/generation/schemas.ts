@@ -52,16 +52,20 @@ export const generatedQuestionSchema = z.object({
 export type GeneratedQuestion = z.infer<typeof generatedQuestionSchema>;
 
 export const agencyAiExamQuestionSchema = z.object({
-  syllabus_item_id: z.number().int().positive(),
-  category: z.string().min(1),
-  difficulty: z.enum(["easy", "medium", "hard"]).or(z.string().min(1)),
+  syllabus_item_id: z.coerce.number().int().positive(),
+  category: z.string().min(1).optional().default("civil_core"),
+  difficulty: z
+    .enum(["easy", "medium", "hard"])
+    .or(z.string().min(1))
+    .optional()
+    .default("medium"),
   question_text: z.string().min(1),
   choice_a: z.string().min(1),
   choice_b: z.string().min(1),
   choice_c: z.string().min(1),
   choice_d: z.string().min(1),
-  correct_choice: z.string().min(1).max(8),
-  explanation: z.string().min(1),
+  correct_choice: z.union([z.string(), z.number()]).transform(String),
+  explanation: z.string().min(1).optional().default("ดูเฉลยจากตัวเลือกที่ถูกต้อง"),
   legal_or_standard_ref: z.string().optional(),
 });
 

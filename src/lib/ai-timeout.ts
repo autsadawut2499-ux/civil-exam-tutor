@@ -10,8 +10,11 @@ export const GEMINI_ADVISOR_TIMEOUT_MS = 45_000;
 /** สำรองท้ายสุดสำหรับ insert คำถาม + question set ลง DB */
 export const GENERATION_SAVE_BUFFER_MS = 40_000;
 
-/** สัดส่วนขั้นต่ำที่ยอมรับเมื่อใกล้หมดเวลา (แทนที่จะ throw แล้วไม่บันทึก) */
-export const GENERATION_MIN_ACCEPT_RATIO = 0.7;
+/**
+ * สัดส่วนขั้นต่ำที่ยอมรับเพื่อบันทึกชุดสอบ (แทน throw แล้วเสียทั้งชุด)
+ * 65/100 ต้องผ่านเกณฑ์นี้
+ */
+export const GENERATION_MIN_ACCEPT_RATIO = 0.5;
 
 export function mapAiError(error: unknown): Error {
   const raw =

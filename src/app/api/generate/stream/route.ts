@@ -79,5 +79,5 @@ export async function POST(request: Request) {
 }
 
 function targetTotalRounds(targetCount: number): number {
-  return Math.ceil(targetCount / 15);
+  return Math.ceil(targetCount / 20);
 }
