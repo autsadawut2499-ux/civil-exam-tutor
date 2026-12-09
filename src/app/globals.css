@@ -878,16 +878,17 @@ body:has(.app-simple-page) .app-main {
   min-height: 100dvh;
 }
 
-/* หน้าทำข้อสอบ: ล็อกความสูงให้เลื่อนเฉพาะฟีดโจทย์ — แถบบนไม่หลุด */
+/* หน้าทำข้อสอบ: ให้เลื่อนหน้าจอได้อย่างลื่นไหลบนมือถือและ PWA — แถบหัวข้อสอบ sticky */
 body.exam-feed-active .app-main,
 body:has(.exam-feed-shell) .app-main {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   min-height: 100dvh;
-  max-height: 100dvh;
-  height: 100dvh;
-  overflow: hidden;
+  height: auto;
+  max-height: none;
+  overflow-x: clip;
+  overflow-y: visible;
   padding-bottom: 0;
 }
 
@@ -900,11 +901,11 @@ body:has(.app-simple-page) aside[aria-label="ติดตั้งแอป"] {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-height: 0;
-  height: 100%;
-  max-height: 100%;
+  min-height: calc(100dvh - var(--app-chrome-top, 0px));
+  height: auto;
+  max-height: none;
   background: #f5f5f7;
-  overflow: hidden;
+  overflow: visible;
 }
 
 /* แถบ Back + ลูกศรซ้าย/ขวา ด้านบนโซนสอบ (คอม+มือถือ) */
@@ -999,7 +1000,7 @@ body:has(.app-simple-page) aside[aria-label="ติดตั้งแอป"] {
 
 .exam-feed-header {
   position: sticky;
-  top: 0;
+  top: var(--app-chrome-top, 0px);
   z-index: 6;
   flex-shrink: 0;
   background: #fff;
@@ -1191,12 +1192,10 @@ body:has(.app-simple-page) aside[aria-label="ติดตั้งแอป"] {
   overflow-y: auto;
   overflow-x: clip;
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  padding: 0.85rem 1rem calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  padding: 0.85rem 1rem calc(6.5rem + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-  contain: layout style;
 }
 
 .exam-feed-card {
@@ -5308,10 +5307,12 @@ html[data-viewport="mobile"] .app-simple-page {
 html[data-viewport="mobile"] body:has(.exam-feed-shell) .app-main {
   display: flex !important;
   flex-direction: column !important;
-  overflow: hidden !important;
-  height: 100% !important;
-  max-height: 100% !important;
-  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: clip !important;
+  -webkit-overflow-scrolling: touch;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 100dvh !important;
   padding-bottom: 0 !important;
 }
 
@@ -5320,11 +5321,12 @@ html[data-viewport="mobile"] .exam-feed-shell {
   height: auto !important;
   max-height: none !important;
   min-height: 0 !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 html[data-viewport="mobile"] .exam-feed-scroll {
-  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  overflow-y: visible !important;
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px)) !important;
 }
 
 /* Advisor: fill phone frame height; composer flush above bottom nav */
@@ -6105,8 +6107,10 @@ html[data-viewport="desktop"] .dashboard-footnote {
   body.exam-feed-active .app-main {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-    max-height: 100dvh;
+    overflow-y: auto;
+    overflow-x: clip;
+    -webkit-overflow-scrolling: touch;
+    max-height: none;
     padding-bottom: 0;
   }
 
@@ -6116,7 +6120,7 @@ html[data-viewport="desktop"] .dashboard-footnote {
     height: auto;
     max-height: none;
     padding-bottom: 0;
-    overflow: hidden;
+    overflow: visible;
   }
 
   .profile-screen,
