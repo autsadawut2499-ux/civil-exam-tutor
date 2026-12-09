@@ -1,8 +1,11 @@
-import { mapAiError } from "@/lib/ai-timeout";
+import {
+  GENERATION_SAVE_BUFFER_MS,
+  mapAiError,
+} from "@/lib/ai-timeout";
 import { generateAndStoreAgencyExamSet } from "@/modules/generation/service";
 import { generateRequestSchema } from "@/modules/generation/schemas";
 
-/** Vercel / โฮสต์: อนุญาตสร้างชุดยาว (หลายรอบ Gemini) */
+/** Vercel Fluid default ceiling (Hobby/Pro): 300s — ต้องจบ+บันทึกก่อนถึง */
 export const maxDuration = 300;
 
 function sseData(payload: unknown): string {
@@ -32,17 +35,22 @@ export async function POST(request: Request) {
           typeof (body as { questionCount?: number }).questionCount === "number"
             ? (body as { questionCount: number }).questionCount
             : 100;
+        // หยุดสร้างก่อนหมด maxDuration เพื่อเหลือเวลา insert DB + ส่ง done
+        const deadlineAt =
+          Date.now() + maxDuration * 1000 - GENERATION_SAVE_BUFFER_MS;
+
         send({
           type: "progress",
           generatedCount: 0,
           targetCount,
           round: 0,
-          totalRounds: Math.max(1, Math.ceil(targetCount / 10)),
+          totalRounds: Math.max(1, Math.ceil(targetTotalRounds(targetCount))),
           phase: "topic",
           message: "รอสักครู่ AI กำลังสร้างข้อสอบ...",
         });
 
         const result = await generateAndStoreAgencyExamSet(body, {
+          deadlineAt,
           onProgress: async (event) => {
             send({ type: "progress", ...event });
           },
@@ -68,4 +76,8 @@ export async function POST(request: Request) {
       Connection: "keep-alive",
     },
   });
+}
+
+function targetTotalRounds(targetCount: number): number {
+  return Math.ceil(targetCount / 15);
 }

@@ -3,6 +3,8 @@ import "server-only";
 import type { AgencyExamGenerationContext } from "@/modules/exam-guidelines/generation-context";
 import {
   GEMINI_GENERATE_TIMEOUT_MS,
+  GENERATION_MIN_ACCEPT_RATIO,
+  GENERATION_SAVE_BUFFER_MS,
   withTimeout,
 } from "@/lib/ai-timeout";
 
@@ -18,9 +20,12 @@ import {
 } from "./schemas";
 import { getGeminiJsonModel } from "./gemini-model";
 
-/** Per-round batch size — keeps responses within token limits. */
-const BATCH_SIZE = 10;
-const MAX_EMPTY_ROUNDS = 3;
+/**
+ * รอบละมากขึ้น = เรียก AI น้อยลง ลดโอกาสชน Vercel 300s
+ * (ยังอยู่ในช่วงที่ JSON ตอบกลับได้เสถียร)
+ */
+const BATCH_SIZE = 15;
+const MAX_EMPTY_ROUNDS = 2;
 
 export type AgencyExamGenerationProgress = {
   generatedCount: number;
@@ -92,6 +97,10 @@ function avoidPayload(fingerprints: Set<string>, freshStems: string[]): string {
   return JSON.stringify([...new Set([...fromBank, ...fromRun])], null, 2);
 }
 
+function minAcceptableCount(targetTotal: number): number {
+  return Math.max(20, Math.ceil(targetTotal * GENERATION_MIN_ACCEPT_RATIO));
+}
+
 export async function generateAgencyExamQuestionsWithGemini(
   ctx: AgencyExamGenerationContext,
   options: {
@@ -101,6 +110,11 @@ export async function generateAgencyExamQuestionsWithGemini(
     /** Fingerprints of stems already in the central bank / agency history */
     existingStemFingerprints?: Set<string>;
     onProgress?: (event: AgencyExamGenerationProgress) => void | Promise<void>;
+    /**
+     * เวลา absolute ที่ต้องหยุดสร้างเพื่อเหลือ buffer บันทึก DB
+     * (มักตั้งจาก maxDuration ของ route ลบ GENERATION_SAVE_BUFFER_MS)
+     */
+    deadlineAt?: number;
   },
 ): Promise<GeneratedQuestion[]> {
   const model = getGeminiJsonModel();
@@ -109,6 +123,7 @@ export async function generateAgencyExamQuestionsWithGemini(
   const seen = new Set<string>(options.existingStemFingerprints ?? []);
   const avoidStems: string[] = [];
   let round = 0;
+  let stoppedForDeadline = false;
 
   const retryIds = (options.retryTopics ?? [])
     .map((t) => (typeof t === "number" ? t : Number.parseInt(String(t), 10)))
@@ -120,7 +135,7 @@ export async function generateAgencyExamQuestionsWithGemini(
   );
   const planSource = topicRows.length > 0 ? topicRows : ctx.syllabusItems;
 
-  // กระจายครบทุกหัวข้อจริง (ไม่ตัดเหลือ 10) — รอบเรียก AI ยังละ ≤10 ข้อ
+  // กระจายครบทุกหัวข้อจริง — รอบเรียก AI ละ ≤ BATCH_SIZE ข้อ
   const plan = planBalancedTopicRounds(planSource, targetTotal, {
     preferredIds: retryIds,
   });
@@ -135,7 +150,10 @@ export async function generateAgencyExamQuestionsWithGemini(
   );
 
   async function report(
-    partial: Omit<AgencyExamGenerationProgress, "generatedCount" | "targetCount" | "round" | "totalRounds"> & {
+    partial: Omit<
+      AgencyExamGenerationProgress,
+      "generatedCount" | "targetCount" | "round" | "totalRounds"
+    > & {
       round?: number;
       totalRounds?: number;
     },
@@ -155,6 +173,33 @@ export async function generateAgencyExamQuestionsWithGemini(
     });
   }
 
+  function remainingMs(): number | null {
+    if (options.deadlineAt == null) {
+      return null;
+    }
+    return options.deadlineAt - Date.now();
+  }
+
+  function canStartAiRound(): boolean {
+    const left = remainingMs();
+    if (left == null) {
+      return true;
+    }
+    // ต้องเหลือพอสำหรับ 1 รอบ AI + buffer บันทึก
+    return left > GENERATION_SAVE_BUFFER_MS + 8_000;
+  }
+
+  function aiTimeoutForRound(): number {
+    const left = remainingMs();
+    if (left == null) {
+      return GEMINI_GENERATE_TIMEOUT_MS;
+    }
+    return Math.max(
+      12_000,
+      Math.min(GEMINI_GENERATE_TIMEOUT_MS, left - GENERATION_SAVE_BUFFER_MS),
+    );
+  }
+
   const retryTopicsJson = JSON.stringify(options.retryTopics ?? [], null, 2);
   const syllabusJson = JSON.stringify(ctx.syllabusItems, null, 2);
   const validIds = new Set(ctx.syllabusItems.map((s) => s.syllabus_item_id));
@@ -165,7 +210,7 @@ export async function generateAgencyExamQuestionsWithGemini(
     round: 0,
   });
 
-  for (const focus of plan) {
+  topicLoop: for (const focus of plan) {
     if (all.length >= targetTotal) {
       break;
     }
@@ -178,6 +223,11 @@ export async function generateAgencyExamQuestionsWithGemini(
       all.length < targetTotal &&
       emptyRounds < MAX_EMPTY_ROUNDS
     ) {
+      if (!canStartAiRound()) {
+        stoppedForDeadline = true;
+        break topicLoop;
+      }
+
       const need = Math.min(
         BATCH_SIZE,
         focus.count - gotForTopic,
@@ -211,12 +261,23 @@ export async function generateAgencyExamQuestionsWithGemini(
         additionalAgencyInstructions: ctx.aiSystemPrompt,
       });
 
-      const result = await withTimeout(
-        model.generateContent(prompt),
-        GEMINI_GENERATE_TIMEOUT_MS,
-        "Exam generation AI",
-      );
-      const text = result.response.text();
+      let text: string;
+      try {
+        const result = await withTimeout(
+          model.generateContent(prompt),
+          aiTimeoutForRound(),
+          "Exam generation AI",
+        );
+        text = result.response.text();
+      } catch {
+        emptyRounds += 1;
+        if (!canStartAiRound()) {
+          stoppedForDeadline = true;
+          break topicLoop;
+        }
+        continue;
+      }
+
       let parsed: unknown;
       try {
         parsed = JSON.parse(text);
@@ -242,12 +303,10 @@ export async function generateAgencyExamQuestionsWithGemini(
         if (!validIds.has(mapped.syllabusItemId ?? -1)) {
           continue;
         }
-        // Prefer matching the focused topic; still accept valid syllabus ids if model mixes slightly
         if (
           mapped.syllabusItemId !== focus.syllabus_item_id &&
           gotForTopic < focus.count
         ) {
-          // Allow only if we still need fill for other reasons later — skip off-topic in focused round
           continue;
         }
         if (isDuplicateStem(mapped.stem, seen)) {
@@ -279,13 +338,22 @@ export async function generateAgencyExamQuestionsWithGemini(
     }
   }
 
-  // Fallback: เติมจนครบ targetTotal ด้วยชุดย่อย ≤ BATCH_SIZE (ไม่ยึด 10×10 ตายตัว)
+  // Fallback: เติมจนครบ (หรือจนใกล้หมดเวลา)
   let emptyRounds = 0;
   const maxFallbackRounds = Math.max(
     MAX_EMPTY_ROUNDS * 3,
-    Math.ceil((targetTotal - all.length) / BATCH_SIZE) * 3 + 2,
+    Math.ceil((targetTotal - all.length) / BATCH_SIZE) * 2 + 2,
   );
-  while (all.length < targetTotal && emptyRounds < maxFallbackRounds) {
+  while (
+    all.length < targetTotal &&
+    emptyRounds < maxFallbackRounds &&
+    !stoppedForDeadline
+  ) {
+    if (!canStartAiRound()) {
+      stoppedForDeadline = true;
+      break;
+    }
+
     const need = Math.min(BATCH_SIZE, targetTotal - all.length);
     const remainingPlan = planBalancedTopicRounds(planSource, need);
     round += 1;
@@ -307,12 +375,19 @@ export async function generateAgencyExamQuestionsWithGemini(
       additionalAgencyInstructions: ctx.aiSystemPrompt,
     });
 
-    const result = await withTimeout(
-      model.generateContent(prompt),
-      GEMINI_GENERATE_TIMEOUT_MS,
-      "Exam generation AI",
-    );
-    const text = result.response.text();
+    let text: string;
+    try {
+      const result = await withTimeout(
+        model.generateContent(prompt),
+        aiTimeoutForRound(),
+        "Exam generation AI",
+      );
+      text = result.response.text();
+    } catch {
+      emptyRounds += 1;
+      continue;
+    }
+
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
@@ -360,7 +435,27 @@ export async function generateAgencyExamQuestionsWithGemini(
   if (all.length === 0) {
     throw new Error("Gemini returned no agency exam questions");
   }
+
+  const acceptable = minAcceptableCount(targetTotal);
   if (all.length < targetTotal) {
+    if (stoppedForDeadline && all.length >= acceptable) {
+      await report({
+        phase: "done",
+        round,
+        totalRounds: Math.max(estimatedRounds, round),
+        message: `ใกล้หมดเวลาเซิร์ฟเวอร์ — บันทึก ${all.length}/${targetTotal} ข้อที่มีแล้ว`,
+      });
+      return all;
+    }
+    if (all.length >= acceptable) {
+      await report({
+        phase: "done",
+        round,
+        totalRounds: Math.max(estimatedRounds, round),
+        message: `สร้างได้ ${all.length}/${targetTotal} ข้อ — บันทึกชุดนี้เพื่อใช้งานได้`,
+      });
+      return all;
+    }
     throw new Error(
       `สร้างข้อสอบได้เพียง ${all.length}/${targetTotal} ข้อ — ไม่ครบตามเป้าหมาย`,
     );

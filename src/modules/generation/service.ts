@@ -79,6 +79,8 @@ export async function generateAndStoreAgencyExamSet(
     onProgress?: (
       event: AgencyExamGenerationProgress,
     ) => void | Promise<void>;
+    /** หยุดสร้างก่อนถึงเวลา absolute นี้ เพื่อเหลือเวลาบันทึก DB */
+    deadlineAt?: number;
   },
 ) {
   const body = generateRequestSchema.parse(input);
@@ -130,6 +132,7 @@ export async function generateAndStoreAgencyExamSet(
       retryTopics: body.retryTopics,
       existingStemFingerprints,
       onProgress: options?.onProgress,
+      deadlineAt: options?.deadlineAt,
     });
 
     const insertedQuestions = await db

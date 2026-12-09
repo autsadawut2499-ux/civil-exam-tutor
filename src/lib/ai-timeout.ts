@@ -1,8 +1,17 @@
 import "server-only";
 
-/** เวลาสูงสุดต่อหนึ่งคำขอ Gemini (วินาที * 1000) */
-export const GEMINI_GENERATE_TIMEOUT_MS = 90_000;
+/**
+ * เวลาสูงสุดต่อหนึ่งคำขอ Gemini
+ * เก็บสั้นลงเพื่อให้วนหลายรอบ + บันทึก DB ได้ก่อน Vercel maxDuration (300s)
+ */
+export const GEMINI_GENERATE_TIMEOUT_MS = 55_000;
 export const GEMINI_ADVISOR_TIMEOUT_MS = 45_000;
+
+/** สำรองท้ายสุดสำหรับ insert คำถาม + question set ลง DB */
+export const GENERATION_SAVE_BUFFER_MS = 40_000;
+
+/** สัดส่วนขั้นต่ำที่ยอมรับเมื่อใกล้หมดเวลา (แทนที่จะ throw แล้วไม่บันทึก) */
+export const GENERATION_MIN_ACCEPT_RATIO = 0.7;
 
 export function mapAiError(error: unknown): Error {
   const raw =

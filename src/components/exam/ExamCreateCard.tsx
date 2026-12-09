@@ -253,6 +253,9 @@ export function ExamCreateCard() {
       let buffer = "";
       let setId: string | null = null;
       let questionCount = DEFAULT_QUESTION_COUNT;
+      let lastGenerated = 0;
+      let lastTarget = DEFAULT_QUESTION_COUNT;
+      let sawError = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -283,6 +286,7 @@ export function ExamCreateCard() {
           };
 
           if (payload.type === "error") {
+            sawError = true;
             throw new Error(payload.error ?? "สร้างข้อสอบไม่สำเร็จ");
           }
 
@@ -290,6 +294,8 @@ export function ExamCreateCard() {
             const target =
               payload.targetCount ?? DEFAULT_QUESTION_COUNT;
             const generated = payload.generatedCount ?? 0;
+            lastGenerated = generated;
+            lastTarget = target;
             const fromCount = Math.round((generated / Math.max(1, target)) * 100);
             const fromRound =
               payload.totalRounds && payload.round != null
@@ -312,7 +318,9 @@ export function ExamCreateCard() {
               }
               return {
                 percent,
-                message: "รอสักครู่ AI กำลังสร้างข้อสอบ...",
+                message:
+                  payload.message?.trim() ||
+                  "รอสักครู่ AI กำลังสร้างข้อสอบ...",
                 generatedCount: generated,
                 targetCount: target,
               };
@@ -324,7 +332,7 @@ export function ExamCreateCard() {
             questionCount = payload.questionCount ?? questionCount;
             setProgress({
               percent: 100,
-              message: `สร้างครบ ${questionCount} ข้อแล้ว`,
+              message: `บันทึกชุดสอบ ${questionCount} ข้อแล้ว`,
               generatedCount: questionCount,
               targetCount: questionCount,
             });
@@ -333,7 +341,17 @@ export function ExamCreateCard() {
       }
 
       if (!setId) {
-        throw new Error("ไม่พบชุดข้อสอบที่สร้างเสร็จ");
+        if (sawError) {
+          throw new Error("สร้างข้อสอบไม่สำเร็จ");
+        }
+        if (lastGenerated > 0) {
+          throw new Error(
+            `การสร้างถูกตัดก่อนบันทึกสำเร็จ (ได้ประมาณ ${lastGenerated}/${lastTarget} ข้อ) — กรุณาลองใหม่อีกครั้ง`,
+          );
+        }
+        throw new Error(
+          "ไม่พบชุดข้อสอบที่สร้างเสร็จ — เซิร์ฟเวอร์อาจหมดเวลา กรุณาลองใหม่",
+        );
       }
 
       const startRes = await fetch("/api/exams/start", {
