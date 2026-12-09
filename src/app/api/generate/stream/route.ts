@@ -4,7 +4,6 @@ import { generateRequestSchema } from "@/modules/generation/schemas";
 
 /** Vercel / โฮสต์: อนุญาตสร้างชุดยาว (หลายรอบ Gemini) */
 export const maxDuration = 300;
-export const runtime = "nodejs";
 
 function sseData(payload: unknown): string {
   return `data: ${JSON.stringify(payload)}\n\n`;

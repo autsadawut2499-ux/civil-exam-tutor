@@ -3,7 +3,6 @@ import { generateAndStoreExamSet } from "@/modules/generation/service";
 import { jsonError, jsonOk } from "@/lib/http";
 
 export const maxDuration = 300;
-export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {

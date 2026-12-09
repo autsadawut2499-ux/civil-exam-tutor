@@ -6,7 +6,6 @@ import { readSessionId } from "@/lib/session";
 import { jsonError, jsonOk } from "@/lib/http";
 
 export const maxDuration = 60;
-export const runtime = "nodejs";
 
 const contextSchema = z.object({
   pathname: z.string().optional(),
