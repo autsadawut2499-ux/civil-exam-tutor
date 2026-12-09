@@ -2838,6 +2838,15 @@ body:has(.media-screen) .app-main {
   color: #0f172a;
 }
 
+.media-agency-card-count {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+}
+
 .media-detail-bar {
   display: flex;
   align-items: center;
@@ -3068,6 +3077,40 @@ body:has(.media-screen) .app-main {
   font-size: 0.75rem;
   line-height: 1.45;
   color: #94a3b8;
+}
+
+.media-error-box {
+  margin: 0.75rem 1rem 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid #fecaca;
+  border-radius: 0.85rem;
+  background: #fef2f2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.media-error-text {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+.media-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.35rem;
+  padding: 0.35rem 0.95rem;
+  border: none;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* ===== Dashboard screen ===== */

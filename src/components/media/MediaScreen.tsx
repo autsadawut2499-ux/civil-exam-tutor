@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 
 import { AgencySealIcon } from "@/components/home/AgencySealIcon";
 import {
@@ -12,6 +18,7 @@ import { YouTubeEmbed } from "@/components/videos/YouTubeEmbed";
 type AgencyOption = {
   slug: string;
   title: string;
+  videoCount: number;
 };
 
 type VideoRow = {
@@ -46,6 +53,8 @@ export function MediaScreen() {
   const [loadingAgencies, setLoadingAgencies] = useState(true);
   const [loadingVideos, setLoadingVideos] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [agenciesReloadKey, setAgenciesReloadKey] = useState(0);
+  const [videosReloadKey, setVideosReloadKey] = useState(0);
 
   useEffect(() => {
     document.body.classList.add("media-screen-active");
@@ -53,28 +62,60 @@ export function MediaScreen() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    setLoadingAgencies(true);
+    setError(null);
+
     void (async () => {
-      setLoadingAgencies(true);
       try {
-        const res = await fetch("/api/agencies");
+        const res = await fetch("/api/agencies?mode=media", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!res.ok) {
-          setError("โหลดรายชื่อหน่วยงานไม่สำเร็จ");
+          if (!cancelled) {
+            setError("โหลดรายชื่อหน่วยงานไม่สำเร็จ");
+          }
           return;
         }
         const data = await res.json();
-        const list = ((data.agencies ?? []) as AgencyOption[]).map((a) => ({
+        if (cancelled) {
+          return;
+        }
+        const list = (
+          (data.agencies ?? []) as Array<{
+            slug: string;
+            title: string;
+            videoCount?: number;
+          }>
+        ).map((a) => ({
           slug: a.slug,
           title: a.title,
+          videoCount: Number(a.videoCount ?? 0) || 0,
         }));
         setAgencies(list);
         setError(null);
-      } catch {
-        setError("โหลดรายชื่อหน่วยงานไม่สำเร็จ");
+      } catch (err) {
+        if (
+          cancelled ||
+          (err instanceof DOMException && err.name === "AbortError")
+        ) {
+          return;
+        }
+        setError("โหลดรายชื่อหน่วยงานไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
       } finally {
-        setLoadingAgencies(false);
+        if (!cancelled) {
+          setLoadingAgencies(false);
+        }
       }
     })();
-  }, []);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [agenciesReloadKey]);
 
   useEffect(() => {
     if (!agencySlug) {
@@ -93,7 +134,10 @@ export function MediaScreen() {
       try {
         const res = await fetch(
           `/api/agencies/${encodeURIComponent(agencySlug)}/videos`,
-          { signal: controller.signal },
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          },
         );
         const data = await res.json();
         if (cancelled) {
@@ -115,7 +159,7 @@ export function MediaScreen() {
         ) {
           return;
         }
-        setError("โหลดคลิปวิดีโอไม่สำเร็จ");
+        setError("โหลดคลิปวิดีโอไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
         setVideos([]);
         setActiveId(null);
       } finally {
@@ -129,7 +173,7 @@ export function MediaScreen() {
       cancelled = true;
       controller.abort();
     };
-  }, [agencySlug]);
+  }, [agencySlug, videosReloadKey]);
 
   const agencyTitle = useMemo(
     () => agencies.find((a) => a.slug === agencySlug)?.title ?? "",
@@ -137,6 +181,14 @@ export function MediaScreen() {
   );
 
   const active = videos.find((v) => v.id === activeId) ?? videos[0] ?? null;
+
+  const retryAgencies = useCallback(() => {
+    setAgenciesReloadKey((k) => k + 1);
+  }, []);
+
+  const retryVideos = useCallback(() => {
+    setVideosReloadKey((k) => k + 1);
+  }, []);
 
   function openAgency(slug: string) {
     setError(null);
@@ -159,15 +211,31 @@ export function MediaScreen() {
         </div>
 
         {error ? (
-          <p className="media-empty-hint" role="alert">
-            {error}
-          </p>
+          <div className="media-error-box" role="alert">
+            <p className="media-error-text">{error}</p>
+            <button
+              type="button"
+              className="media-retry-btn tap-target"
+              onClick={retryAgencies}
+            >
+              ลองโหลดใหม่
+            </button>
+          </div>
         ) : null}
 
         {loadingAgencies ? (
           <p className="media-empty-hint">กำลังโหลดหน่วยงาน…</p>
         ) : agencies.length === 0 ? (
-          <p className="media-empty-hint">ยังไม่มีหน่วยงานในระบบ</p>
+          <div className="media-error-box">
+            <p className="media-empty-hint">ยังไม่มีหน่วยงานในระบบ</p>
+            <button
+              type="button"
+              className="media-retry-btn tap-target"
+              onClick={retryAgencies}
+            >
+              ลองโหลดใหม่
+            </button>
+          </div>
         ) : (
           <ul className="media-agency-grid" aria-label="เลือกหน่วยงาน">
             {agencies.map((agency) => {
@@ -194,6 +262,11 @@ export function MediaScreen() {
                     />
                     <span className="media-agency-card-title">
                       {agency.title}
+                    </span>
+                    <span className="media-agency-card-count">
+                      {agency.videoCount > 0
+                        ? `${agency.videoCount} คลิป`
+                        : "ยังไม่มีคลิป"}
                     </span>
                   </button>
                 </li>
@@ -222,9 +295,16 @@ export function MediaScreen() {
       </div>
 
       {error ? (
-        <p className="media-empty-hint" role="alert">
-          {error}
-        </p>
+        <div className="media-error-box" role="alert">
+          <p className="media-error-text">{error}</p>
+          <button
+            type="button"
+            className="media-retry-btn tap-target"
+            onClick={retryVideos}
+          >
+            ลองโหลดใหม่
+          </button>
+        </div>
       ) : null}
 
       {loadingVideos ? (

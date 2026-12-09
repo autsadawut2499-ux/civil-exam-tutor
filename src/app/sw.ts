@@ -1,6 +1,6 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
-import { NetworkOnly } from "serwist";
+import { NetworkFirst, NetworkOnly } from "serwist";
 import { defaultCache } from "@serwist/turbopack/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist } from "serwist";
@@ -22,6 +22,14 @@ const serwist = new Serwist({
     {
       matcher: ({ url }) => url.pathname.startsWith("/api/"),
       handler: new NetworkOnly(),
+    },
+    {
+      matcher: ({ request, url }) =>
+        request.mode === "navigate" || url.pathname.startsWith("/media"),
+      handler: new NetworkFirst({
+        cacheName: "pages-network-first",
+        networkTimeoutSeconds: 5,
+      }),
     },
     ...defaultCache,
   ],

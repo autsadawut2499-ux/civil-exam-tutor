@@ -9,6 +9,7 @@ import {
   agencyRegulationSlots,
   questions,
   questionSets,
+  tutorialVideos,
 } from "@/db/schema";
 
 import {
@@ -113,8 +114,49 @@ export async function seedAgencyStructure() {
   return seededAgencies;
 }
 
+let agenciesSeedVerified = false;
+
+async function ensureAgenciesSeeded() {
+  if (agenciesSeedVerified) {
+    return;
+  }
+  const db = getDb();
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(agencies)
+    .where(eq(agencies.isActive, true));
+  if ((row?.count ?? 0) < AGENCY_CATALOG.length) {
+    await seedAgencyStructure();
+  }
+  agenciesSeedVerified = true;
+}
+
+/** รายชื่อหน่วยงาน + จำนวนคลิปที่เผยแพร่ สำหรับหน้าคลิปวิดีโอ (1 query เร็วมาก) */
+export async function listAgenciesForMedia() {
+  await ensureAgenciesSeeded();
+  const db = getDb();
+
+  return db
+    .select({
+      id: agencies.id,
+      slug: agencies.slug,
+      title: agencies.title,
+      groupLabel: agencies.groupLabel,
+      sortOrder: agencies.sortOrder,
+      videoCount: sql<number>`(
+        select count(*)::int
+        from ${tutorialVideos}
+        where ${tutorialVideos.agencyId} = ${agencies.id}
+          and ${tutorialVideos.isPublished} = true
+      )`,
+    })
+    .from(agencies)
+    .where(eq(agencies.isActive, true))
+    .orderBy(asc(agencies.sortOrder));
+}
+
 export async function listAgenciesWithStats() {
-  await seedAgencyStructure();
+  await ensureAgenciesSeeded();
   const db = getDb();
 
   return db
@@ -125,30 +167,35 @@ export async function listAgenciesWithStats() {
       groupLabel: agencies.groupLabel,
       sortOrder: agencies.sortOrder,
       positionStatus: agencyExamPositions.contentStatus,
-      questionCount: sql<number>`count(distinct ${questions.id}) filter (where ${questions.agencyId} = ${agencies.id})::int`,
-      setCount: sql<number>`count(distinct ${questionSets.id}) filter (where ${questionSets.agencyId} = ${agencies.id})::int`,
-      vacantSlots: sql<number>`count(distinct ${agencyRegulationSlots.id}) filter (where ${agencyRegulationSlots.agencyId} = ${agencies.id} and ${agencyRegulationSlots.status} = 'vacant')::int`,
+      questionCount: sql<number>`(
+        select count(*)::int
+        from ${questions}
+        where ${questions.agencyId} = ${agencies.id}
+      )`,
+      setCount: sql<number>`(
+        select count(*)::int
+        from ${questionSets}
+        where ${questionSets.agencyId} = ${agencies.id}
+      )`,
+      vacantSlots: sql<number>`(
+        select count(*)::int
+        from ${agencyRegulationSlots}
+        where ${agencyRegulationSlots.agencyId} = ${agencies.id}
+          and ${agencyRegulationSlots.status} = 'vacant'
+      )`,
+      videoCount: sql<number>`(
+        select count(*)::int
+        from ${tutorialVideos}
+        where ${tutorialVideos.agencyId} = ${agencies.id}
+          and ${tutorialVideos.isPublished} = true
+      )`,
     })
     .from(agencies)
     .innerJoin(
       agencyExamPositions,
       eq(agencyExamPositions.agencyId, agencies.id),
     )
-    .leftJoin(questions, eq(questions.agencyId, agencies.id))
-    .leftJoin(questionSets, eq(questionSets.agencyId, agencies.id))
-    .leftJoin(
-      agencyRegulationSlots,
-      eq(agencyRegulationSlots.agencyId, agencies.id),
-    )
     .where(eq(agencies.isActive, true))
-    .groupBy(
-      agencies.id,
-      agencies.slug,
-      agencies.title,
-      agencies.groupLabel,
-      agencies.sortOrder,
-      agencyExamPositions.contentStatus,
-    )
     .orderBy(asc(agencies.sortOrder));
 }
 
