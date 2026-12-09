@@ -5279,7 +5279,8 @@ html[data-viewport="mobile"] aside[aria-label="ติดตั้งแอป"] 
 /* Desktop computer view: menus on top bar, no left rail */
 html[data-viewport="desktop"] {
   --app-rail: 0px;
-  --app-column: min(48rem, calc(100vw - 5rem));
+  /* Shared content track — topbar, hero, and agency grid align */
+  --app-column: min(64rem, calc(100vw - 2.5rem)); /* max-w-5xl */
   --safe-nav-bottom: 2rem;
   --app-chrome-top: 4.5rem;
 }
@@ -5298,13 +5299,14 @@ html[data-viewport="desktop"] .app-shell-topbar-inner {
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem 1rem;
   min-height: 4.1rem;
-  padding: 0.55rem clamp(1.1rem, 2.8vw, 2rem);
-  max-width: min(76rem, calc(100% - 1.5rem));
+  padding: 0.55rem 1rem;
+  max-width: var(--app-column);
   margin-left: auto;
   margin-right: auto;
   width: 100%;
+  box-sizing: border-box;
 }
 
 html[data-viewport="desktop"] .app-shell-topbar-left {
@@ -5393,8 +5395,10 @@ html[data-viewport="desktop"] .app-shell-topbar-nav-list {
   flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem 0.85rem;
+  gap: 0.2rem 0.55rem;
   max-width: 100%;
+  width: max-content;
+  margin-inline: auto;
   padding: 0;
   border: none;
   border-radius: 0;
@@ -5538,6 +5542,19 @@ html[data-viewport="desktop"] body:has(.home-page) .app-main {
 html[data-viewport="desktop"] .home-page,
 html[data-viewport="desktop"] .home-landing {
   max-width: 100%;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+html[data-viewport="desktop"] .home-landing-hero {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+html[data-viewport="desktop"] .home-landing-title {
+  max-width: 36rem;
+  font-size: 1.2rem;
 }
 
 html[data-viewport="desktop"] .home-landing .home-agency-grid,
@@ -5546,9 +5563,13 @@ html[data-viewport="desktop"] .media-agency-grid {
   gap: 0.75rem;
   padding-left: 1rem;
   padding-right: 1rem;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 html[data-viewport="desktop"] .home-seo-section {
+  margin-left: 1rem;
+  margin-right: 1rem;
   margin-bottom: 1.5rem;
 }
 
