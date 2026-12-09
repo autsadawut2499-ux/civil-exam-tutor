@@ -10,7 +10,7 @@ export async function GET(request: Request, context: RouteContext) {
     const url = new URL(request.url);
     const questionCount = Math.min(
       200,
-      Math.max(1, Number(url.searchParams.get("question_count") ?? "100")),
+      Math.max(1, Number(url.searchParams.get("question_count") ?? "50")),
     );
     const difficulty = url.searchParams.get("difficulty") ?? "mixed";
 

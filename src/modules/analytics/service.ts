@@ -471,10 +471,10 @@ export async function startSmartWeakSpotDrill(
     retryTopics: weakTopics.length > 0 ? weakTopics : [],
     syllabusCategories:
       weakCategories.length > 0 ? weakCategories : undefined,
-    questionCount: 100,
+    questionCount: 50,
     reason:
       weakTopics.length > 0
-        ? "สร้างชุดใหม่เน้นหัวข้อที่ทำได้น้อย (~100 ข้อ เฉลี่ยเนื้อหา)"
-        : "ยังไม่มีข้อค้างพอ — สร้างชุดใหม่จากหมวดที่แม่นยำต่ำ (~100 ข้อ)",
+        ? "สร้างชุดใหม่เน้นหัวข้อที่ทำได้น้อย (~50 ข้อ เฉลี่ยเนื้อหา)"
+        : "ยังไม่มีข้อค้างพอ — สร้างชุดใหม่จากหมวดที่แม่นยำต่ำ (~50 ข้อ)",
   };
 }

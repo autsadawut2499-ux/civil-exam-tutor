@@ -117,7 +117,7 @@ function avoidPayload(fingerprints: Set<string>, freshStems: string[]): string {
 }
 
 function minAcceptableCount(targetTotal: number): number {
-  return Math.max(40, Math.ceil(targetTotal * GENERATION_MIN_ACCEPT_RATIO));
+  return Math.max(20, Math.ceil(targetTotal * GENERATION_MIN_ACCEPT_RATIO));
 }
 
 export async function generateAgencyExamQuestionsWithGemini(

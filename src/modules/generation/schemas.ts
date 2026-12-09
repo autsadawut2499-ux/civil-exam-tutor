@@ -83,7 +83,7 @@ export const generateRequestSchema = z
     source: sourceDocumentSchema.optional(),
     sampleSlug: z.enum(professionalSlugs).optional(),
     agencySlug: z.enum(agencySlugs).optional(),
-    questionCount: z.number().int().min(1).max(200).default(100),
+    questionCount: z.number().int().min(1).max(200).default(50),
     setTitle: z.string().min(1).max(255).optional(),
     difficulty: z
       .enum(["easy", "medium", "hard", "mixed"])

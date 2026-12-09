@@ -217,7 +217,7 @@ export function DashboardClient() {
           headers: sessionHeaders(),
           body: JSON.stringify({
             agencySlug: json.agencySlug,
-            questionCount: json.questionCount ?? 100,
+            questionCount: json.questionCount ?? 50,
             retryTopics: json.retryTopics,
             syllabusCategories: json.syllabusCategories,
             setTitle: `ซ้อมจุดอ่อน · ${json.agencySlug}`,
