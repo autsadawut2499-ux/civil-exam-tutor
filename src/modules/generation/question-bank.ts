@@ -169,3 +169,45 @@ export function planBalancedTopicRounds<
     };
   });
 }
+
+export type TopicRoundFocus = {
+  syllabus_item_id: number;
+  count: number;
+};
+
+/**
+ * รวมหลายหัวข้อเข้าหนึ่งรอบ AI จนใกล้ batchSize
+ * ลดจำนวนรอบเรียกโมเดลเมื่อแผนกระจายหัวข้อละ 1–2 ข้อ
+ */
+export function chunkTopicPlanIntoBatches(
+  plan: TopicRoundFocus[],
+  batchSize: number,
+): TopicRoundFocus[][] {
+  const size = Math.max(1, batchSize);
+  const chunks: TopicRoundFocus[][] = [];
+  let current: TopicRoundFocus[] = [];
+  let currentSum = 0;
+
+  for (const item of plan) {
+    let left = item.count;
+    while (left > 0) {
+      if (currentSum >= size) {
+        chunks.push(current);
+        current = [];
+        currentSum = 0;
+      }
+      const take = Math.min(left, size - currentSum);
+      current.push({
+        syllabus_item_id: item.syllabus_item_id,
+        count: take,
+      });
+      currentSum += take;
+      left -= take;
+    }
+  }
+
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+  return chunks;
+}

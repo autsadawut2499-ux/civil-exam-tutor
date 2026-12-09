@@ -11,7 +11,7 @@ import {
   writeLocalPreferences,
 } from "@/lib/learner-preferences";
 
-const DEFAULT_QUESTION_COUNT = 50;
+const DEFAULT_QUESTION_COUNT = 100;
 
 type SyllabusTopic = {
   syllabus_item_id: number;

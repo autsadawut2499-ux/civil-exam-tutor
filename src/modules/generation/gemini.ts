@@ -33,7 +33,7 @@ function buildPrompt(
 เนื้อหาต้นฉบับ (JSON จากเนื้อหาที่อัปโหลด/ฐานข้อมูลวิชา):
 ${JSON.stringify(source, null, 2)}
 
-เป้าหมายชุดเต็ม: ประมาณ ${options.totalCount} ข้อ (มาตรฐาน ~50 ข้อ) โดยเฉลี่ยครอบคลุมประมาณ 10 เนื้อหา/หัวข้อจากต้นฉบับ ให้สัดส่วนสมดุล
+เป้าหมายชุดเต็ม: ประมาณ ${options.totalCount} ข้อ (มาตรฐาน ~100 ข้อ) โดยเฉลี่ยครอบคลุมประมาณ 10 เนื้อหา/หัวข้อจากต้นฉบับ ให้สัดส่วนสมดุล
 รอบย่อยนี้สร้าง ${options.batchSize} ข้อเท่านั้น ระบบจะวนสร้างรอบถัดไปจนครบ เพื่อป้องกัน Token ไม่พอ
 
 เน้นหัวข้อในรอบนี้: ${options.roundTopics.join(", ") || "กระจายตามเนื้อหาต้นฉบับ"}
@@ -41,7 +41,7 @@ ${JSON.stringify(source, null, 2)}
 
 กติกา:
 - ห้ามซ้ำข้อความโจทย์หรือมุมคำถาม/ตัวเลือกเดียวกันในชุด
-- ทุกข้อมีเฉลยและคำอธิบายเหตุผลชัดเจน (ถ้าเป็นข้อคำนวณให้แสดงวิธีทำ) — แอปแสดงเฉลยเฉพาะตอนทำข้อสอบเสร็จ
+- ระบุ correctKey ให้ถูกต้องเท่านั้น — ห้ามสร้างคำอธิบายเฉลย (explanation ว่างหรือไม่ส่ง)
 - ตอบเป็น JSON ตามโครงสร้างเท่านั้น ห้ามเกริ่นนำหรือข้อความอื่นนอกโครงสร้าง
 
 รูปแบบ JSON:
@@ -51,7 +51,7 @@ ${JSON.stringify(source, null, 2)}
       "stem": "คำถาม",
       "choices": [{"key":"a","label":"..."},{"key":"b","label":"..."},{"key":"c","label":"..."},{"key":"d","label":"..."}],
       "correctKey": "a",
-      "explanation": "คำอธิบายเฉลย",
+      "explanation": "",
       "imageUrl": null,
       "svgCode": null,
       "topic": "หัวข้อย่อย"
@@ -125,6 +125,7 @@ export async function generateQuestionsWithGemini(
         seen.add(stemFingerprint(q.stem));
         all.push({
           ...q,
+          explanation: "",
           topic: q.topic ?? topic,
           choices: q.choices.slice(0, 4),
         });
@@ -177,7 +178,7 @@ export async function generateQuestionsWithGemini(
         continue;
       }
       seen.add(stemFingerprint(q.stem));
-      all.push({ ...q, choices: q.choices.slice(0, 4) });
+      all.push({ ...q, explanation: "", choices: q.choices.slice(0, 4) });
       added += 1;
       if (all.length >= totalCount) {
         break;

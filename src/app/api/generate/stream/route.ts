@@ -34,7 +34,7 @@ export async function POST(request: Request) {
         const targetCount =
           typeof (body as { questionCount?: number }).questionCount === "number"
             ? (body as { questionCount: number }).questionCount
-            : 50;
+            : 100;
         // หยุดสร้างก่อนหมด maxDuration เพื่อเหลือเวลา insert DB + ส่ง done
         const deadlineAt =
           Date.now() + maxDuration * 1000 - GENERATION_SAVE_BUFFER_MS;

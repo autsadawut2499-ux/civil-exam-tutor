@@ -40,7 +40,8 @@ export const generatedQuestionSchema = z.object({
     .min(2)
     .max(6),
   correctKey: z.string().min(1).max(8),
-  explanation: z.string().min(1),
+  /** ชุดใหม่ไม่สร้างคำอธิบาย — เก็บว่างได้ */
+  explanation: z.string().optional().default(""),
   imageUrl: z.string().optional().nullable(),
   svgCode: z.string().optional().nullable(),
   topic: z.string().optional().nullable(),
@@ -65,7 +66,8 @@ export const agencyAiExamQuestionSchema = z.object({
   choice_c: z.string().min(1),
   choice_d: z.string().min(1),
   correct_choice: z.union([z.string(), z.number()]).transform(String),
-  explanation: z.string().min(1).optional().default("ดูเฉลยจากตัวเลือกที่ถูกต้อง"),
+  /** ไม่บังคับ — ถ้า AI ส่งมาก็ตัดทิ้งตอน map */
+  explanation: z.string().optional(),
   legal_or_standard_ref: z.string().optional(),
 });
 
@@ -83,7 +85,7 @@ export const generateRequestSchema = z
     source: sourceDocumentSchema.optional(),
     sampleSlug: z.enum(professionalSlugs).optional(),
     agencySlug: z.enum(agencySlugs).optional(),
-    questionCount: z.number().int().min(1).max(200).default(50),
+    questionCount: z.number().int().min(1).max(200).default(100),
     setTitle: z.string().min(1).max(255).optional(),
     difficulty: z
       .enum(["easy", "medium", "hard", "mixed"])

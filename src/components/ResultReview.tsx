@@ -19,6 +19,7 @@ type Props = {
 };
 
 type AnswerItem = ExamResultPayload["answers"][number];
+type ResultFilter = "wrong" | "all";
 
 function categoryLabel(category: string | null | undefined) {
   if (!category) {
@@ -27,6 +28,15 @@ function categoryLabel(category: string | null | undefined) {
   return (
     SYLLABUS_CATEGORY_LABELS[category as SyllabusCategoryValue] ?? category
   );
+}
+
+function choiceLabel(item: AnswerItem, key: string | null | undefined) {
+  if (!key) {
+    return "— (ไม่ได้เลือก)";
+  }
+  const found = item.choices.find((c) => c.key === key);
+  const letter = key.toUpperCase();
+  return found ? `${letter}. ${found.label}` : letter;
 }
 
 function AnswerArticle({ item }: { item: AnswerItem }) {
@@ -53,6 +63,18 @@ function AnswerArticle({ item }: { item: AnswerItem }) {
       ) : null}
       <p className="result-review-stem">{item.stem}</p>
       <MediaBlock media={item.media} />
+
+      <div className="result-review-answer-compare">
+        <p className="result-review-pick is-bad">
+          <span className="result-review-explain-label">คุณเลือก: </span>
+          {choiceLabel(item, item.selectedKey)}
+        </p>
+        <p className="result-review-pick is-ok">
+          <span className="result-review-explain-label">คำตอบที่ถูก: </span>
+          {choiceLabel(item, item.correctKey)}
+        </p>
+      </div>
+
       <ul className="result-review-choices">
         {item.choices.map((c) => {
           const isCorrect = c.key === item.correctKey;
@@ -74,38 +96,15 @@ function AnswerArticle({ item }: { item: AnswerItem }) {
               </span>{" "}
               {c.label}
               {isCorrect ? (
-                <span className="result-review-choice-note is-ok">
-                  คำตอบที่ถูกต้อง — สอดคล้องกับหลักวิชาชีพ/กฎหมายที่อ้างอิง
-                </span>
+                <span className="result-review-choice-note is-ok">ถูกต้อง</span>
               ) : null}
               {isWrongPick ? (
-                <span className="result-review-choice-note is-bad">
-                  ที่คุณเลือก — ไม่ตรงกับหลักฐานหรือข้อยกเว้นในข้อนี้
-                </span>
-              ) : null}
-              {!isCorrect && !isWrongPick ? (
-                <span className="result-review-choice-note">
-                  ตัวเลือกอื่น — ไม่ใช่ข้อที่ถูกที่สุดในบริบทข้อนี้
-                </span>
+                <span className="result-review-choice-note is-bad">ที่คุณเลือก</span>
               ) : null}
             </li>
           );
         })}
       </ul>
-      <div className="result-review-explain">
-        <p>
-          <span className="result-review-explain-label">คำอธิบาย: </span>
-          {item.explanation}
-        </p>
-        {item.legalOrStandardRef ? (
-          <p className="result-review-ref">
-            <span className="result-review-explain-label">
-              อ้างอิงกฎหมาย/มาตรฐาน:{" "}
-            </span>
-            {item.legalOrStandardRef}
-          </p>
-        ) : null}
-      </div>
     </article>
   );
 }
@@ -116,6 +115,7 @@ export function ResultReview({ attemptId }: Props) {
   const [result, setResult] = useState<ExamResultPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
+  const [filter, setFilter] = useState<ResultFilter>("wrong");
 
   useEffect(() => {
     document.body.classList.add("result-review-active");
@@ -137,6 +137,7 @@ export function ResultReview({ attemptId }: Props) {
       const wrong = (data.answers as ExamResultPayload["answers"]).filter(
         (a) => !a.isCorrect,
       );
+      setFilter(wrong.length > 0 ? "wrong" : "all");
       setAdvisorOverlay({
         attemptId,
         examPhase: "reviewing_result",
@@ -158,12 +159,18 @@ export function ResultReview({ attemptId }: Props) {
   }, [attemptId, setAdvisorOverlay]);
 
   const answers = result?.answers ?? [];
-  const total = answers.length;
-  const safeIndex = Math.min(Math.max(0, focusIndex), Math.max(0, total - 1));
-  const wrongCount = useMemo(
-    () => answers.filter((a) => !a.isCorrect).length,
+  const wrongAnswers = useMemo(
+    () => answers.filter((a) => !a.isCorrect),
     [answers],
   );
+  const visibleAnswers = filter === "wrong" ? wrongAnswers : answers;
+  const total = visibleAnswers.length;
+  const safeIndex = Math.min(Math.max(0, focusIndex), Math.max(0, total - 1));
+  const wrongCount = wrongAnswers.length;
+
+  useEffect(() => {
+    setFocusIndex(0);
+  }, [filter]);
 
   function goBack() {
     if (typeof window !== "undefined" && window.history.length > 1) {
@@ -174,10 +181,10 @@ export function ResultReview({ attemptId }: Props) {
   }
 
   function goToIndex(nextIndex: number) {
-    if (nextIndex < 0 || nextIndex >= answers.length) {
+    if (nextIndex < 0 || nextIndex >= visibleAnswers.length) {
       return;
     }
-    const item = answers[nextIndex];
+    const item = visibleAnswers[nextIndex];
     if (!item) {
       return;
     }
@@ -234,7 +241,7 @@ export function ResultReview({ attemptId }: Props) {
           countLabel={total > 0 ? `${safeIndex + 1}/${total}` : "—"}
           prevAriaLabel="ข้อก่อนหน้า"
           nextAriaLabel="ข้อถัดไป"
-          title="สรุปผลและเฉลย"
+          title="สรุปผลและตรวจคำตอบ"
         />
       </div>
 
@@ -245,9 +252,13 @@ export function ResultReview({ attemptId }: Props) {
           <p className="result-review-score">
             คะแนน{" "}
             <span className="result-review-score-strong">
-              {result.correctCount}/{result.totalQuestions}
+              ถูก {result.correctCount}/{result.totalQuestions} ข้อ
             </span>{" "}
             ({result.scorePercent}%)
+          </p>
+          <p className="result-review-wrong-summary">
+            ผิด {wrongCount} ข้อ
+            {wrongCount > 0 ? " — แสดงเฉพาะข้อผิดด้านล่าง" : ""}
           </p>
           <div className="result-review-actions">
             <Link
@@ -275,22 +286,41 @@ export function ResultReview({ attemptId }: Props) {
 
         <section className="result-review-detail">
           <div className="result-review-detail-head">
-            <h2 className="result-review-detail-title">รายการเฉลย</h2>
-            <p className="result-review-detail-progress tabular-nums">
-              {answers.length > 0
-                ? `${answers.length} ข้อ · ผิด ${wrongCount}`
-                : ""}
-            </p>
+            <h2 className="result-review-detail-title">ตรวจคำตอบ</h2>
+            <div className="result-review-filter" role="group" aria-label="ตัวกรองรายการ">
+              <button
+                type="button"
+                className={`result-review-filter-btn${
+                  filter === "wrong" ? " is-active" : ""
+                }`}
+                onClick={() => setFilter("wrong")}
+              >
+                เฉพาะข้อผิด ({wrongCount})
+              </button>
+              <button
+                type="button"
+                className={`result-review-filter-btn${
+                  filter === "all" ? " is-active" : ""
+                }`}
+                onClick={() => setFilter("all")}
+              >
+                ทุกข้อ ({answers.length})
+              </button>
+            </div>
           </div>
 
-          {answers.length > 0 ? (
+          {visibleAnswers.length > 0 ? (
             <div className="result-review-list">
-              {answers.map((item) => (
+              {visibleAnswers.map((item) => (
                 <AnswerArticle key={item.questionId} item={item} />
               ))}
             </div>
           ) : (
-            <p className="result-review-status">ไม่พบเฉลย</p>
+            <p className="result-review-status">
+              {filter === "wrong"
+                ? "ไม่มีข้อที่ตอบผิดในชุดนี้"
+                : "ไม่พบรายการคำตอบ"}
+            </p>
           )}
         </section>
       </div>

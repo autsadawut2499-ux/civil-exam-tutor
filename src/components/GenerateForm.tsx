@@ -40,7 +40,7 @@ export function GenerateForm() {
       (initialPrefs().subjectSlug as ProfessionalSubjectSlug) ??
       "materials-concrete-technology",
   );
-  const [questionCount, setQuestionCount] = useState(50);
+  const [questionCount, setQuestionCount] = useState(100);
   const [difficulty, setDifficulty] = useState(
     () => initialPrefs().difficulty ?? "mixed",
   );

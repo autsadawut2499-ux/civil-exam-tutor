@@ -10,9 +10,11 @@ import {
 
 import { renderDepartmentForemanExamPrompt } from "./prompts/department-foreman-exam";
 import {
+  chunkTopicPlanIntoBatches,
   isDuplicateStem,
   planBalancedTopicRounds,
   stemFingerprint,
+  type TopicRoundFocus,
 } from "./question-bank";
 import {
   agencyAiExamBatchSchema,
@@ -20,10 +22,7 @@ import {
 } from "./schemas";
 import { getGeminiJsonModel } from "./gemini-model";
 
-/**
- * รอบละมากขึ้น = เรียก AI น้อยลง ลดโอกาสชน Vercel 300s
- * (ยังอยู่ในช่วงที่ JSON ตอบกลับได้เสถียร)
- */
+/** รอบละ ~20 ข้อ รวมหลายหัวข้อใน ROUND_FOCUS เดียว */
 const BATCH_SIZE = 20;
 const MAX_EMPTY_ROUNDS = 2;
 
@@ -72,8 +71,6 @@ function mapAgencyQuestionToInternal(
     choice_c: string;
     choice_d: string;
     correct_choice: string;
-    explanation: string;
-    legal_or_standard_ref?: string;
   },
 ): GeneratedQuestion | null {
   const correctKey = normalizeChoiceKey(q.correct_choice);
@@ -91,22 +88,18 @@ function mapAgencyQuestionToInternal(
   }
 
   const topic = `syllabus:${q.syllabus_item_id} · ${q.category}`;
-  let explanation = q.explanation.trim();
-  if (q.legal_or_standard_ref?.trim()) {
-    explanation += `\n\nอ้างอิง: ${q.legal_or_standard_ref.trim()}`;
-  }
 
   return {
     stem: q.question_text.trim(),
     choices,
     correctKey,
-    explanation,
+    explanation: "",
     imageUrl: null,
     svgCode: null,
     topic,
     syllabusItemId: q.syllabus_item_id,
     difficulty: q.difficulty,
-    legalOrStandardRef: q.legal_or_standard_ref ?? null,
+    legalOrStandardRef: null,
   };
 }
 
@@ -120,19 +113,18 @@ function minAcceptableCount(targetTotal: number): number {
   return Math.max(20, Math.ceil(targetTotal * GENERATION_MIN_ACCEPT_RATIO));
 }
 
+function focusBatchNeed(focus: TopicRoundFocus[]): number {
+  return focus.reduce((sum, item) => sum + item.count, 0);
+}
+
 export async function generateAgencyExamQuestionsWithGemini(
   ctx: AgencyExamGenerationContext,
   options: {
     questionCount: number;
     difficulty: string;
     retryTopics?: Array<number | string>;
-    /** Fingerprints of stems already in the central bank / agency history */
     existingStemFingerprints?: Set<string>;
     onProgress?: (event: AgencyExamGenerationProgress) => void | Promise<void>;
-    /**
-     * เวลา absolute ที่ต้องหยุดสร้างเพื่อเหลือ buffer บันทึก DB
-     * (มักตั้งจาก maxDuration ของ route ลบ GENERATION_SAVE_BUFFER_MS)
-     */
     deadlineAt?: number;
   },
 ): Promise<GeneratedQuestion[]> {
@@ -148,24 +140,23 @@ export async function generateAgencyExamQuestionsWithGemini(
     .map((t) => (typeof t === "number" ? t : Number.parseInt(String(t), 10)))
     .filter((n) => Number.isFinite(n));
 
-  // ใช้หัวข้อ kind=topic ตามลำดับจริง; fallback เป็นรายการทั้งหมดถ้าไม่มี kind
   const topicRows = ctx.syllabusItems.filter(
     (item) => !item.kind || item.kind === "topic",
   );
   const planSource = topicRows.length > 0 ? topicRows : ctx.syllabusItems;
 
-  // กระจายครบทุกหัวข้อจริง — รอบเรียก AI ละ ≤ BATCH_SIZE ข้อ
   const plan = planBalancedTopicRounds(planSource, targetTotal, {
     preferredIds: retryIds,
   });
+  const batches = chunkTopicPlanIntoBatches(plan, BATCH_SIZE);
 
   const topicTitleById = new Map(
     planSource.map((item) => [item.syllabus_item_id, item.title]),
   );
   const estimatedRounds = Math.max(
     1,
+    batches.length,
     Math.ceil(targetTotal / BATCH_SIZE),
-    plan.reduce((sum, p) => sum + Math.ceil(p.count / BATCH_SIZE), 0),
   );
 
   async function report(
@@ -204,7 +195,6 @@ export async function generateAgencyExamQuestionsWithGemini(
     if (left == null) {
       return true;
     }
-    // ต้องเหลือพอสำหรับ 1 รอบ AI + buffer บันทึก
     return left > GENERATION_SAVE_BUFFER_MS + 8_000;
   }
 
@@ -229,134 +219,198 @@ export async function generateAgencyExamQuestionsWithGemini(
     round: 0,
   });
 
-  topicLoop: for (const focus of plan) {
+  async function runFocusBatch(
+    roundFocus: TopicRoundFocus[],
+    phase: "topic" | "fallback",
+  ): Promise<number> {
+    const need = Math.min(
+      focusBatchNeed(roundFocus),
+      targetTotal - all.length,
+      BATCH_SIZE,
+    );
+    if (need <= 0) {
+      return 0;
+    }
+
+    // ปรับ count ใน focus ให้รวมไม่เกิน need
+    let remainingNeed = need;
+    const trimmedFocus: TopicRoundFocus[] = [];
+    for (const item of roundFocus) {
+      if (remainingNeed <= 0) {
+        break;
+      }
+      const take = Math.min(item.count, remainingNeed);
+      if (take > 0) {
+        trimmedFocus.push({
+          syllabus_item_id: item.syllabus_item_id,
+          count: take,
+        });
+        remainingNeed -= take;
+      }
+    }
+    if (trimmedFocus.length === 0) {
+      return 0;
+    }
+
+    const batchNeed = focusBatchNeed(trimmedFocus);
+    round += 1;
+    const primaryId = trimmedFocus[0]?.syllabus_item_id;
+    await report({
+      phase,
+      topicTitle: primaryId != null ? topicTitleById.get(primaryId) : undefined,
+      syllabusItemId: primaryId,
+      message:
+        phase === "fallback"
+          ? `กำลังเติมข้อสอบที่เหลือ… (${all.length}/${targetTotal})`
+          : `สร้างรอบที่ ${round} · รวม ${trimmedFocus.length} หัวข้อ (~${batchNeed} ข้อ)`,
+    });
+
+    const prompt = renderDepartmentForemanExamPrompt({
+      departmentCode: ctx.departmentCode,
+      departmentName: ctx.departmentName,
+      questionCount: targetTotal,
+      batchQuestionCount: batchNeed,
+      difficulty: options.difficulty,
+      syllabusItemsJson: syllabusJson,
+      retryTopicsJson,
+      roundFocusJson: JSON.stringify(trimmedFocus, null, 2),
+      avoidTopicsJson: avoidPayload(seen, avoidStems),
+      additionalAgencyInstructions: ctx.aiSystemPrompt,
+    });
+
+    let text: string;
+    try {
+      const result = await withTimeout(
+        model.generateContent(prompt),
+        aiTimeoutForRound(),
+        "Exam generation AI",
+      );
+      text = result.response.text();
+    } catch {
+      return 0;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = parseAiJson(text);
+    } catch {
+      return 0;
+    }
+
+    let batch: ReturnType<typeof agencyAiExamBatchSchema.parse>;
+    try {
+      batch = agencyAiExamBatchSchema.parse(parsed);
+    } catch {
+      return 0;
+    }
+
+    const remainingById = new Map(
+      trimmedFocus.map((item) => [item.syllabus_item_id, item.count]),
+    );
+    const fallbackId = trimmedFocus[0]?.syllabus_item_id;
+    let added = 0;
+
+    for (const raw of batch.questions) {
+      if (all.length >= targetTotal) {
+        break;
+      }
+      let mapped = mapAgencyQuestionToInternal(raw);
+      if (!mapped) {
+        continue;
+      }
+      if (!validIds.has(mapped.syllabusItemId ?? -1)) {
+        if (fallbackId == null) {
+          continue;
+        }
+        mapped = {
+          ...mapped,
+          syllabusItemId: fallbackId,
+          topic: `syllabus:${fallbackId} · ${raw.category || "civil_core"}`,
+        };
+      }
+
+      const sid = mapped.syllabusItemId ?? -1;
+      const leftForId = remainingById.get(sid);
+      if (leftForId == null || leftForId <= 0) {
+        // รับข้อจากหัวข้ออื่นในรอบนี้ถ้ายังมีโควต้ารวม
+        const anyLeft = [...remainingById.values()].some((n) => n > 0);
+        if (!anyLeft) {
+          continue;
+        }
+        const reassign = trimmedFocus.find(
+          (f) => (remainingById.get(f.syllabus_item_id) ?? 0) > 0,
+        );
+        if (!reassign) {
+          continue;
+        }
+        mapped = {
+          ...mapped,
+          syllabusItemId: reassign.syllabus_item_id,
+          topic: `syllabus:${reassign.syllabus_item_id} · ${raw.category || "civil_core"}`,
+        };
+      }
+
+      const assignId = mapped.syllabusItemId ?? -1;
+      if ((remainingById.get(assignId) ?? 0) <= 0) {
+        continue;
+      }
+      if (isDuplicateStem(mapped.stem, seen)) {
+        continue;
+      }
+
+      seen.add(stemFingerprint(mapped.stem));
+      all.push(mapped);
+      avoidStems.push(mapped.stem.slice(0, 120));
+      remainingById.set(assignId, (remainingById.get(assignId) ?? 1) - 1);
+      added += 1;
+    }
+
+    await report({
+      phase,
+      message: `สร้างแล้ว ${all.length}/${targetTotal} ข้อ`,
+    });
+    return added;
+  }
+
+  batchLoop: for (const focus of batches) {
     if (all.length >= targetTotal) {
       break;
     }
-    let gotForTopic = 0;
-    let emptyRounds = 0;
-    const topicTitle = topicTitleById.get(focus.syllabus_item_id);
+    if (!canStartAiRound()) {
+      stoppedForDeadline = true;
+      break;
+    }
 
-    while (
-      gotForTopic < focus.count &&
-      all.length < targetTotal &&
-      emptyRounds < MAX_EMPTY_ROUNDS
-    ) {
+    let emptyRounds = 0;
+    while (emptyRounds < MAX_EMPTY_ROUNDS && all.length < targetTotal) {
       if (!canStartAiRound()) {
         stoppedForDeadline = true;
-        break topicLoop;
+        break batchLoop;
       }
-
-      const need = Math.min(
-        BATCH_SIZE,
-        focus.count - gotForTopic,
-        targetTotal - all.length,
-      );
-      const roundFocus = [
-        {
-          syllabus_item_id: focus.syllabus_item_id,
-          count: need,
-        },
-      ];
-      round += 1;
-
-      await report({
-        phase: "topic",
-        topicTitle,
-        syllabusItemId: focus.syllabus_item_id,
-        message: "รอสักครู่ AI กำลังสร้างข้อสอบ...",
-      });
-
-      const prompt = renderDepartmentForemanExamPrompt({
-        departmentCode: ctx.departmentCode,
-        departmentName: ctx.departmentName,
-        questionCount: targetTotal,
-        batchQuestionCount: need,
-        difficulty: options.difficulty,
-        syllabusItemsJson: syllabusJson,
-        retryTopicsJson,
-        roundFocusJson: JSON.stringify(roundFocus, null, 2),
-        avoidTopicsJson: avoidPayload(seen, avoidStems),
-        additionalAgencyInstructions: ctx.aiSystemPrompt,
-      });
-
-      let text: string;
-      try {
-        const result = await withTimeout(
-          model.generateContent(prompt),
-          aiTimeoutForRound(),
-          "Exam generation AI",
-        );
-        text = result.response.text();
-      } catch {
-        emptyRounds += 1;
-        if (!canStartAiRound()) {
-          stoppedForDeadline = true;
-          break topicLoop;
-        }
-        continue;
-      }
-
-      let parsed: unknown;
-      try {
-        parsed = parseAiJson(text);
-      } catch {
-        emptyRounds += 1;
-        continue;
-      }
-
-      let batch: ReturnType<typeof agencyAiExamBatchSchema.parse>;
-      try {
-        batch = agencyAiExamBatchSchema.parse(parsed);
-      } catch {
-        emptyRounds += 1;
-        continue;
-      }
-      let added = 0;
-
-      for (const raw of batch.questions) {
-        let mapped = mapAgencyQuestionToInternal(raw);
-        if (!mapped) {
-          continue;
-        }
-        // ถ้าระบุ syllabus id ผิด — ผูกเข้าหัวข้อรอบนี้แทนการทิ้งข้อ
-        if (!validIds.has(mapped.syllabusItemId ?? -1)) {
-          mapped = {
-            ...mapped,
-            syllabusItemId: focus.syllabus_item_id,
-            topic: `syllabus:${focus.syllabus_item_id} · ${raw.category || "civil_core"}`,
-          };
-        }
-        if (isDuplicateStem(mapped.stem, seen)) {
-          continue;
-        }
-
-        seen.add(stemFingerprint(mapped.stem));
-        all.push(mapped);
-        avoidStems.push(mapped.stem.slice(0, 120));
-        gotForTopic += 1;
-        added += 1;
-        if (all.length >= targetTotal || gotForTopic >= focus.count) {
+      const stillNeed = targetTotal - all.length;
+      let rem = Math.min(stillNeed, focusBatchNeed(focus));
+      const roundFocus: TopicRoundFocus[] = [];
+      for (const item of focus) {
+        if (rem <= 0) {
           break;
         }
+        const take = Math.min(item.count, rem);
+        roundFocus.push({
+          syllabus_item_id: item.syllabus_item_id,
+          count: take,
+        });
+        rem -= take;
       }
-
+      const added = await runFocusBatch(roundFocus, "topic");
       if (added === 0) {
         emptyRounds += 1;
       } else {
-        emptyRounds = 0;
+        break;
       }
-
-      await report({
-        phase: "topic",
-        topicTitle,
-        syllabusItemId: focus.syllabus_item_id,
-        message: `สร้างแล้ว ${all.length}/${targetTotal} ข้อ · หัวข้อ ${focus.syllabus_item_id} (${gotForTopic}/${focus.count})`,
-      });
     }
   }
 
-  // Fallback: เติมจนครบ (หรือจนใกล้หมดเวลา)
+  // Fallback: เติมจนครบหรือจนใกล้หมดเวลา
   let emptyRounds = 0;
   const maxFallbackRounds = Math.max(
     MAX_EMPTY_ROUNDS * 3,
@@ -374,91 +428,14 @@ export async function generateAgencyExamQuestionsWithGemini(
 
     const need = Math.min(BATCH_SIZE, targetTotal - all.length);
     const remainingPlan = planBalancedTopicRounds(planSource, need);
-    round += 1;
-    await report({
-      phase: "fallback",
-      message: `กำลังเติมข้อสอบที่เหลือ… (${all.length}/${targetTotal})`,
-    });
-
-    const prompt = renderDepartmentForemanExamPrompt({
-      departmentCode: ctx.departmentCode,
-      departmentName: ctx.departmentName,
-      questionCount: targetTotal,
-      batchQuestionCount: need,
-      difficulty: options.difficulty,
-      syllabusItemsJson: syllabusJson,
-      retryTopicsJson,
-      roundFocusJson: JSON.stringify(remainingPlan, null, 2),
-      avoidTopicsJson: avoidPayload(seen, avoidStems),
-      additionalAgencyInstructions: ctx.aiSystemPrompt,
-    });
-
-    let text: string;
-    try {
-      const result = await withTimeout(
-        model.generateContent(prompt),
-        aiTimeoutForRound(),
-        "Exam generation AI",
-      );
-      text = result.response.text();
-    } catch {
-      emptyRounds += 1;
-      continue;
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = parseAiJson(text);
-    } catch {
-      emptyRounds += 1;
-      continue;
-    }
-
-    let batch: ReturnType<typeof agencyAiExamBatchSchema.parse>;
-    try {
-      batch = agencyAiExamBatchSchema.parse(parsed);
-    } catch {
-      emptyRounds += 1;
-      continue;
-    }
-    let added = 0;
-    const fallbackId = remainingPlan[0]?.syllabus_item_id ?? planSource[0]?.syllabus_item_id;
-    for (const raw of batch.questions) {
-      let mapped = mapAgencyQuestionToInternal(raw);
-      if (!mapped) {
-        continue;
-      }
-      if (!validIds.has(mapped.syllabusItemId ?? -1) && fallbackId != null) {
-        mapped = {
-          ...mapped,
-          syllabusItemId: fallbackId,
-          topic: `syllabus:${fallbackId} · ${raw.category || "civil_core"}`,
-        };
-      }
-      if (!validIds.has(mapped.syllabusItemId ?? -1)) {
-        continue;
-      }
-      if (isDuplicateStem(mapped.stem, seen)) {
-        continue;
-      }
-      seen.add(stemFingerprint(mapped.stem));
-      all.push(mapped);
-      avoidStems.push(mapped.stem.slice(0, 120));
-      added += 1;
-      if (all.length >= targetTotal) {
-        break;
-      }
-    }
+    const fallbackChunks = chunkTopicPlanIntoBatches(remainingPlan, BATCH_SIZE);
+    const focus = fallbackChunks[0] ?? remainingPlan;
+    const added = await runFocusBatch(focus, "fallback");
     if (added === 0) {
       emptyRounds += 1;
     } else {
       emptyRounds = 0;
     }
-
-    await report({
-      phase: "fallback",
-      message: `สร้างแล้ว ${all.length}/${targetTotal} ข้อ`,
-    });
   }
 
   if (all.length === 0) {
@@ -467,21 +444,14 @@ export async function generateAgencyExamQuestionsWithGemini(
 
   const acceptable = minAcceptableCount(targetTotal);
   if (all.length < targetTotal) {
-    if (stoppedForDeadline && all.length >= acceptable) {
-      await report({
-        phase: "done",
-        round,
-        totalRounds: Math.max(estimatedRounds, round),
-        message: `ใกล้หมดเวลาเซิร์ฟเวอร์ — บันทึก ${all.length}/${targetTotal} ข้อที่มีแล้ว`,
-      });
-      return all;
-    }
     if (all.length >= acceptable) {
       await report({
         phase: "done",
         round,
         totalRounds: Math.max(estimatedRounds, round),
-        message: `สร้างได้ ${all.length}/${targetTotal} ข้อ — บันทึกชุดนี้เพื่อใช้งานได้`,
+        message: stoppedForDeadline
+          ? `ใกล้หมดเวลาเซิร์ฟเวอร์ — บันทึก ${all.length}/${targetTotal} ข้อที่มีแล้ว`
+          : `สร้างได้ ${all.length}/${targetTotal} ข้อ — บันทึกชุดนี้เพื่อใช้งานได้`,
       });
       return all;
     }
