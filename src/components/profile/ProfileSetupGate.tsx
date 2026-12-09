@@ -103,7 +103,7 @@ export function ProfileSetupGate() {
   }
 
   async function save() {
-    const next = normalizeProfile(draft);
+    const next = normalizeProfile(draft, { trim: true });
     if (!isProfileComplete(next)) {
       setError("กรุณากรอกชื่อ ที่อยู่ครบทุกช่อง เบอร์โทร และอัปโหลดรูป");
       return;

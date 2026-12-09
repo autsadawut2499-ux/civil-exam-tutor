@@ -15,7 +15,7 @@ import type {
 } from "@/types/learner";
 
 export function profileToPreferences(profile: LocalProfile): LearnerPreferences {
-  const next = normalizeProfile(profile);
+  const next = normalizeProfile(profile, { trim: true });
   return {
     profileName: next.name,
     profilePhone: next.phone,
@@ -34,16 +34,19 @@ export function preferencesToProfile(
   if (!preferences) {
     return { ...EMPTY_PROFILE };
   }
-  return normalizeProfile({
-    name: preferences.profileName ?? "",
-    phone: preferences.profilePhone ?? "",
-    photoDataUrl: preferences.profilePhotoDataUrl ?? "",
-    houseNo: preferences.profileHouseNo ?? "",
-    village: preferences.profileVillage ?? "",
-    subdistrict: preferences.profileSubdistrict ?? "",
-    district: preferences.profileDistrict ?? "",
-    province: preferences.profileProvince ?? "",
-  });
+  return normalizeProfile(
+    {
+      name: preferences.profileName ?? "",
+      phone: preferences.profilePhone ?? "",
+      photoDataUrl: preferences.profilePhotoDataUrl ?? "",
+      houseNo: preferences.profileHouseNo ?? "",
+      village: preferences.profileVillage ?? "",
+      subdistrict: preferences.profileSubdistrict ?? "",
+      district: preferences.profileDistrict ?? "",
+      province: preferences.profileProvince ?? "",
+    },
+    { trim: true },
+  );
 }
 
 export async function saveProfileToDatabase(
@@ -90,17 +93,20 @@ function mergeDbAndLocal(
   fromDb: LocalProfile,
   local: LocalProfile,
 ): LocalProfile {
-  return normalizeProfile({
-    ...fromDb,
-    photoDataUrl: fromDb.photoDataUrl || local.photoDataUrl,
-    name: fromDb.name || local.name,
-    phone: fromDb.phone || local.phone,
-    houseNo: fromDb.houseNo || local.houseNo,
-    village: fromDb.village || local.village,
-    subdistrict: fromDb.subdistrict || local.subdistrict,
-    district: fromDb.district || local.district,
-    province: fromDb.province || local.province,
-  });
+  return normalizeProfile(
+    {
+      ...fromDb,
+      photoDataUrl: fromDb.photoDataUrl || local.photoDataUrl,
+      name: fromDb.name || local.name,
+      phone: fromDb.phone || local.phone,
+      houseNo: fromDb.houseNo || local.houseNo,
+      village: fromDb.village || local.village,
+      subdistrict: fromDb.subdistrict || local.subdistrict,
+      district: fromDb.district || local.district,
+      province: fromDb.province || local.province,
+    },
+    { trim: true },
+  );
 }
 
 async function hydrateFromBootstrap(

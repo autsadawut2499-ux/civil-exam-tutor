@@ -38,6 +38,16 @@ function asText(value: unknown): string {
   return value;
 }
 
+function fieldText(value: unknown, trim: boolean): string {
+  const text = asText(value);
+  return trim ? text.trim() : text;
+}
+
+export type NormalizeProfileOptions = {
+  /** Trim fields for persist/complete checks. Keep false while typing so Space works. */
+  trim?: boolean;
+};
+
 export function formatAddressLine(parts: {
   houseNo?: string;
   village?: string;
@@ -72,12 +82,14 @@ export function formatAddressLine(parts: {
 
 export function normalizeProfile(
   raw: Partial<LocalProfile> | null | undefined,
+  options?: NormalizeProfileOptions,
 ): LocalProfile {
-  const houseNo = asText(raw?.houseNo).trim();
-  const village = asText(raw?.village).trim();
-  const subdistrict = asText(raw?.subdistrict).trim();
-  const district = asText(raw?.district).trim();
-  const province = asText(raw?.province).trim();
+  const trim = options?.trim === true;
+  const houseNo = fieldText(raw?.houseNo, trim);
+  const village = fieldText(raw?.village, trim);
+  const subdistrict = fieldText(raw?.subdistrict, trim);
+  const district = fieldText(raw?.district, trim);
+  const province = fieldText(raw?.province, trim);
 
   let addressParts = {
     houseNo,
@@ -88,28 +100,28 @@ export function normalizeProfile(
   };
 
   /* migrate legacy single-line address into province if structured fields empty */
-  const legacyAddress = asText(raw?.address).trim();
+  const legacyAddress = fieldText(raw?.address, true);
   if (
     legacyAddress &&
-    !houseNo &&
-    !village &&
-    !subdistrict &&
-    !district &&
-    !province
+    !houseNo.trim() &&
+    !village.trim() &&
+    !subdistrict.trim() &&
+    !district.trim() &&
+    !province.trim()
   ) {
     addressParts = {
       houseNo: "",
       village: "",
       subdistrict: "",
       district: "",
-      province: legacyAddress,
+      province: trim ? legacyAddress : asText(raw?.address),
     };
   }
 
   return {
-    name: asText(raw?.name).trim(),
-    phone: asText(raw?.phone).trim(),
-    photoDataUrl: asText(raw?.photoDataUrl).trim(),
+    name: fieldText(raw?.name, trim),
+    phone: fieldText(raw?.phone, trim),
+    photoDataUrl: fieldText(raw?.photoDataUrl, trim),
     ...addressParts,
     address: formatAddressLine(addressParts),
   };
@@ -121,7 +133,7 @@ export function isProfileComplete(
   if (!profile) {
     return false;
   }
-  const p = normalizeProfile(profile);
+  const p = normalizeProfile(profile, { trim: true });
   return (
     p.name.length > 0 &&
     p.phone.length > 0 &&
@@ -141,7 +153,9 @@ export function readLocalProfile(): LocalProfile {
   try {
     const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
     if (raw) {
-      return normalizeProfile(JSON.parse(raw) as Partial<LocalProfile>);
+      return normalizeProfile(JSON.parse(raw) as Partial<LocalProfile>, {
+        trim: true,
+      });
     }
 
     for (const legacyKey of LEGACY_PROFILE_STORAGE_KEYS) {
@@ -151,6 +165,7 @@ export function readLocalProfile(): LocalProfile {
       }
       const legacy = normalizeProfile(
         JSON.parse(legacyRaw) as Partial<LocalProfile>,
+        { trim: true },
       );
       localStorage.removeItem(legacyKey);
       if (isProfileComplete(legacy)) {
@@ -166,7 +181,7 @@ export function readLocalProfile(): LocalProfile {
 }
 
 export function writeLocalProfile(profile: LocalProfile): LocalProfile {
-  const next = normalizeProfile(profile);
+  const next = normalizeProfile(profile, { trim: true });
   localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));
   for (const legacyKey of LEGACY_PROFILE_STORAGE_KEYS) {
     localStorage.removeItem(legacyKey);

@@ -72,7 +72,7 @@ export function ProfileScreen() {
   const complete = isProfileComplete(profile);
 
   async function save() {
-    const next = normalizeProfile(profile);
+    const next = normalizeProfile(profile, { trim: true });
     if (!isProfileComplete(next)) {
       setError("กรุณากรอกชื่อ ที่อยู่ครบทุกช่อง เบอร์โทร และอัปโหลดรูป");
       return;
