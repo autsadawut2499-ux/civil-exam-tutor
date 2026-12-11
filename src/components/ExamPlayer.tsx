@@ -173,7 +173,6 @@ export function ExamPlayer({ attemptId }: Props) {
               timeSpentSec: times[q.id] ?? null,
             })),
           }),
-          keepalive: true,
         });
       };
       const pending = run().catch(() => {
@@ -600,13 +599,18 @@ export function ExamPlayer({ attemptId }: Props) {
       bumpTime(activeQuestionId.current);
     }
     const finalTimes = { ...timesRef.current };
-    await persistAnswers(answersRef.current, finalTimes);
+    const finalAnswersPayload = session.questions.map((q) => ({
+      questionId: q.id,
+      selectedKey: answersRef.current[q.id] ?? null,
+      timeSpentSec: finalTimes[q.id] ?? null,
+    }));
     if (persistInFlight.current) {
       await persistInFlight.current;
     }
     const response = await fetch(`/api/exams/${attemptId}/submit`, {
       method: "POST",
       headers: sessionHeaders(),
+      body: JSON.stringify({ answers: finalAnswersPayload }),
     });
     const data = await response.json();
     setSubmitting(false);

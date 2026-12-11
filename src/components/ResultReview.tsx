@@ -30,16 +30,22 @@ function categoryLabel(category: string | null | undefined) {
   );
 }
 
+function normalizeKey(key: string | null | undefined): string {
+  return (key ?? "").trim().toUpperCase();
+}
+
 function choiceLabel(item: AnswerItem, key: string | null | undefined) {
-  if (!key) {
+  const normalized = normalizeKey(key);
+  if (!normalized) {
     return "— (ไม่ได้เลือก)";
   }
-  const found = item.choices.find((c) => c.key === key);
-  const letter = key.toUpperCase();
-  return found ? `${letter}. ${found.label}` : letter;
+  const found = item.choices.find((c) => normalizeKey(c.key) === normalized);
+  return found ? `${normalized}. ${found.label}` : normalized;
 }
 
 function AnswerArticle({ item }: { item: AnswerItem }) {
+  const selectedNorm = normalizeKey(item.selectedKey);
+  const correctNorm = normalizeKey(item.correctKey);
   return (
     <article
       id={`result-q-${item.questionId}`}
@@ -65,7 +71,9 @@ function AnswerArticle({ item }: { item: AnswerItem }) {
       <MediaBlock media={item.media} />
 
       <div className="result-review-answer-compare">
-        <p className="result-review-pick is-bad">
+        <p
+          className={`result-review-pick ${item.isCorrect ? "is-ok" : "is-bad"}`}
+        >
           <span className="result-review-explain-label">คุณเลือก: </span>
           {choiceLabel(item, item.selectedKey)}
         </p>
@@ -77,8 +85,9 @@ function AnswerArticle({ item }: { item: AnswerItem }) {
 
       <ul className="result-review-choices">
         {item.choices.map((c) => {
-          const isCorrect = c.key === item.correctKey;
-          const isSelected = c.key === item.selectedKey;
+          const cNorm = normalizeKey(c.key);
+          const isCorrect = cNorm !== "" && cNorm === correctNorm;
+          const isSelected = cNorm !== "" && cNorm === selectedNorm;
           const isWrongPick = isSelected && !isCorrect;
           return (
             <li
@@ -92,7 +101,7 @@ function AnswerArticle({ item }: { item: AnswerItem }) {
                 .join(" ")}
             >
               <span className="result-review-choice-key">
-                {c.key.toUpperCase()}.
+                {cNorm || c.key.toUpperCase()}.
               </span>{" "}
               {c.label}
               {isCorrect ? (
@@ -126,6 +135,7 @@ export function ResultReview({ attemptId }: Props) {
     void (async () => {
       const response = await fetch(`/api/exams/${attemptId}/result`, {
         headers: sessionHeaders(),
+        cache: "no-store",
       });
       const data = await response.json();
       if (!response.ok) {

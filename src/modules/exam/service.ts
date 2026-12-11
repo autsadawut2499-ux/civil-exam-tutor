@@ -16,7 +16,7 @@ import {
 import { mergeQuestionMeta } from "@/modules/exam/question-meta";
 import {
   recordGradedAttempt,
-  resolveCategoryForQuestion,
+  resolveCategoriesBySyllabusIds,
 } from "@/modules/exam/mastery";
 import { ensureQuestionsTaggedInCentralBank } from "@/modules/generation/question-bank";
 import {
@@ -351,6 +351,14 @@ export async function getExamSession(attemptId: string, sessionId: string) {
   } satisfies ExamSessionPayload;
 }
 
+function normalizeChoiceKey(key: string | null | undefined): string | null {
+  if (key == null) {
+    return null;
+  }
+  const trimmed = key.trim().toUpperCase();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export async function saveDraftAnswers(
   attemptId: string,
   sessionId: string,
@@ -374,29 +382,55 @@ export async function saveDraftAnswers(
     throw new Error("Attempt not in progress");
   }
 
-  for (const answer of answers) {
-    const patch: Record<string, unknown> = {
-      selectedKey: answer.selectedKey,
-      updatedAt: new Date(),
-    };
-    if (answer.timeSpentSec != null) {
-      patch.timeSpentSec = answer.timeSpentSec;
-    }
-    await db
-      .update(attemptAnswers)
-      .set(patch)
-      .where(
-        and(
-          eq(attemptAnswers.attemptId, attemptId),
-          eq(attemptAnswers.questionId, answer.questionId),
-        ),
-      );
+  if (answers.length === 0) {
+    return { ok: true };
   }
+
+  // Deduplicate by questionId (last write wins) and batch upsert in a single query
+  const byQuestionId = new Map<
+    string,
+    { selectedKey: string | null; timeSpentSec: number | null }
+  >();
+  for (const answer of answers) {
+    byQuestionId.set(answer.questionId, {
+      selectedKey: normalizeChoiceKey(answer.selectedKey),
+      timeSpentSec: answer.timeSpentSec ?? null,
+    });
+  }
+
+  const now = new Date();
+  const values = [...byQuestionId.entries()].map(([questionId, data]) => ({
+    attemptId,
+    questionId,
+    selectedKey: data.selectedKey,
+    timeSpentSec: data.timeSpentSec,
+    updatedAt: now,
+  }));
+
+  await db
+    .insert(attemptAnswers)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [attemptAnswers.attemptId, attemptAnswers.questionId],
+      set: {
+        selectedKey: sql`excluded.selected_key`,
+        timeSpentSec: sql`coalesce(excluded.time_spent_sec, ${attemptAnswers.timeSpentSec})`,
+        updatedAt: now,
+      },
+    });
 
   return { ok: true };
 }
 
-export async function submitExamAttempt(attemptId: string, sessionId: string) {
+export async function submitExamAttempt(
+  attemptId: string,
+  sessionId: string,
+  submittedAnswers?: Array<{
+    questionId: string;
+    selectedKey: string | null;
+    timeSpentSec?: number | null;
+  }>,
+) {
   const db = getDb();
   const [attempt] = await db
     .select()
@@ -411,104 +445,159 @@ export async function submitExamAttempt(attemptId: string, sessionId: string) {
     return getExamResult(attemptId, sessionId);
   }
 
-  let departmentCode: string | null = null;
-  if (attempt.agencyId) {
-    const [agency] = await db
-      .select({ slug: agencies.slug })
-      .from(agencies)
-      .where(eq(agencies.id, attempt.agencyId))
-      .limit(1);
-    departmentCode = agency?.slug ?? null;
+  const submittedMap = new Map<
+    string,
+    { selectedKey: string | null; timeSpentSec?: number | null }
+  >();
+  if (submittedAnswers && submittedAnswers.length > 0) {
+    for (const ans of submittedAnswers) {
+      submittedMap.set(ans.questionId, {
+        selectedKey: normalizeChoiceKey(ans.selectedKey),
+        timeSpentSec: ans.timeSpentSec,
+      });
+    }
   }
 
-  const rows = await db
-    .select({
-      answerId: attemptAnswers.id,
-      questionId: questions.id,
-      subjectId: questions.subjectId,
-      selectedKey: attemptAnswers.selectedKey,
-      correctKey: questions.correctKey,
-      stem: questions.stem,
-      choices: questions.choices,
-      explanation: questions.explanation,
-      imageUrl: questions.imageUrl,
-      svgCode: questions.svgCode,
-      topic: questions.topic,
-      tags: questions.tags,
-      timeSpentSec: attemptAnswers.timeSpentSec,
-      ordinal: questionSetItems.ordinal,
-    })
-    .from(attemptAnswers)
-    .innerJoin(questions, eq(attemptAnswers.questionId, questions.id))
-    .innerJoin(questionSetItems, eq(questionSetItems.questionId, questions.id))
-    .where(
-      and(
-        eq(attemptAnswers.attemptId, attemptId),
-        eq(questionSetItems.setId, attempt.setId),
-      ),
-    )
-    .orderBy(asc(questionSetItems.ordinal));
+  const [agencyRow, rows] = await Promise.all([
+    attempt.agencyId
+      ? db
+          .select({ slug: agencies.slug })
+          .from(agencies)
+          .where(eq(agencies.id, attempt.agencyId))
+          .limit(1)
+          .then((r) => r[0] ?? null)
+      : Promise.resolve(null),
+    db
+      .select({
+        answerId: attemptAnswers.id,
+        questionId: questions.id,
+        subjectId: questions.subjectId,
+        selectedKey: attemptAnswers.selectedKey,
+        correctKey: questions.correctKey,
+        stem: questions.stem,
+        choices: questions.choices,
+        explanation: questions.explanation,
+        imageUrl: questions.imageUrl,
+        svgCode: questions.svgCode,
+        topic: questions.topic,
+        tags: questions.tags,
+        timeSpentSec: attemptAnswers.timeSpentSec,
+        ordinal: questionSetItems.ordinal,
+      })
+      .from(attemptAnswers)
+      .innerJoin(questions, eq(attemptAnswers.questionId, questions.id))
+      .innerJoin(questionSetItems, eq(questionSetItems.questionId, questions.id))
+      .where(
+        and(
+          eq(attemptAnswers.attemptId, attemptId),
+          eq(questionSetItems.setId, attempt.setId),
+        ),
+      )
+      .orderBy(asc(questionSetItems.ordinal)),
+  ]);
+
+  const departmentCode = agencyRow?.slug ?? null;
+
+  // Pre-resolve any missing syllabus categories in 1 batch query
+  const metas = rows.map((row) =>
+    mergeQuestionMeta({ topic: row.topic, tags: row.tags }),
+  );
+  const missingCatIds = metas
+    .filter((m) => !m.category && m.syllabusItemId != null)
+    .map((m) => m.syllabusItemId as number);
+  const categoryMap = await resolveCategoriesBySyllabusIds(
+    db,
+    attempt.agencyId,
+    missingCatIds,
+  );
 
   let correctCount = 0;
+  const now = new Date();
   const gradedRows = [];
-  for (const row of rows) {
+  const answerUpsertValues = [];
+
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    const meta = metas[i];
+    const override = submittedMap.get(row.questionId);
+    const finalSelectedKey =
+      override !== undefined
+        ? override.selectedKey
+        : normalizeChoiceKey(row.selectedKey);
+    const finalTimeSpentSec =
+      override?.timeSpentSec != null ? override.timeSpentSec : row.timeSpentSec;
+    const normalizedCorrectKey = normalizeChoiceKey(row.correctKey);
     const isCorrect =
-      row.selectedKey != null && row.selectedKey === row.correctKey;
+      finalSelectedKey != null &&
+      normalizedCorrectKey != null &&
+      finalSelectedKey === normalizedCorrectKey;
     if (isCorrect) {
       correctCount += 1;
     }
-    const meta = mergeQuestionMeta({ topic: row.topic, tags: row.tags });
-    let category = meta.category;
-    if (!category && meta.syllabusItemId != null && attempt.agencyId) {
-      category = await resolveCategoryForQuestion(
-        db,
-        attempt.agencyId,
-        meta.syllabusItemId,
-      );
-    }
-    await db
-      .update(attemptAnswers)
-      .set({
-        isCorrect,
-        syllabusItemId: meta.syllabusItemId,
-        category: category ?? undefined,
-      })
-      .where(eq(attemptAnswers.id, row.answerId));
+
+    const category =
+      meta.category ??
+      (meta.syllabusItemId != null
+        ? (categoryMap.get(meta.syllabusItemId) ?? null)
+        : null);
+
+    answerUpsertValues.push({
+      attemptId,
+      questionId: row.questionId,
+      selectedKey: finalSelectedKey,
+      isCorrect,
+      timeSpentSec: finalTimeSpentSec,
+      syllabusItemId: meta.syllabusItemId,
+      category: category ?? undefined,
+      updatedAt: now,
+    });
 
     gradedRows.push({
       questionId: row.questionId,
       subjectId: row.subjectId,
       isCorrect,
-      selectedKey: row.selectedKey,
-      timeSpentSec: row.timeSpentSec,
+      selectedKey: finalSelectedKey,
+      timeSpentSec: finalTimeSpentSec,
       syllabusItemId: meta.syllabusItemId,
       category,
     });
   }
 
-  await recordGradedAttempt(db, {
-    anonymousSessionId: sessionId,
-    attemptId,
-    agencyId: attempt.agencyId,
-    departmentCode,
-    rows: gradedRows,
-  });
-
-  // After finishing an exam, keep all items tagged in the central question bank
-  // for reuse by the same user and others (with answer + explanation stored).
-  await ensureQuestionsTaggedInCentralBank(
-    gradedRows.map((r) => r.questionId),
-  );
-
-  const submittedAt = new Date();
-  await db
-    .update(examAttempts)
-    .set({
-      status: "submitted",
-      correctCount,
-      submittedAt,
-    })
-    .where(eq(examAttempts.id, attemptId));
+  // Batch write attempt_answers + mastery/wrong items + central bank tags + exam_attempts status
+  await Promise.all([
+    answerUpsertValues.length > 0
+      ? db
+          .insert(attemptAnswers)
+          .values(answerUpsertValues)
+          .onConflictDoUpdate({
+            target: [attemptAnswers.attemptId, attemptAnswers.questionId],
+            set: {
+              selectedKey: sql`excluded.selected_key`,
+              isCorrect: sql`excluded.is_correct`,
+              timeSpentSec: sql`coalesce(excluded.time_spent_sec, ${attemptAnswers.timeSpentSec})`,
+              syllabusItemId: sql`excluded.syllabus_item_id`,
+              category: sql`coalesce(excluded.category, ${attemptAnswers.category})`,
+              updatedAt: now,
+            },
+          })
+      : Promise.resolve(),
+    recordGradedAttempt(db, {
+      anonymousSessionId: sessionId,
+      attemptId,
+      agencyId: attempt.agencyId,
+      departmentCode,
+      rows: gradedRows,
+    }),
+    ensureQuestionsTaggedInCentralBank(gradedRows.map((r) => r.questionId)),
+    db
+      .update(examAttempts)
+      .set({
+        status: "submitted",
+        correctCount,
+        submittedAt: now,
+      })
+      .where(eq(examAttempts.id, attemptId)),
+  ]);
 
   return getExamResult(attemptId, sessionId);
 }

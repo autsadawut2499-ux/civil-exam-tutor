@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { questions } from "@/db/schema";
@@ -82,21 +82,33 @@ export async function ensureQuestionsTaggedInCentralBank(
   }
   const db = getDb();
   const unique = [...new Set(questionIds)];
-  for (const id of unique) {
-    const [row] = await db
-      .select({ id: questions.id, tags: questions.tags })
-      .from(questions)
-      .where(eq(questions.id, id))
-      .limit(1);
-    if (!row) {
-      continue;
-    }
-    const tags = withCentralBankTag(row.tags);
-    if (JSON.stringify(tags) === JSON.stringify(row.tags ?? [])) {
-      continue;
-    }
-    await db.update(questions).set({ tags }).where(eq(questions.id, id));
+  const rows = await db
+    .select({ id: questions.id, tags: questions.tags })
+    .from(questions)
+    .where(inArray(questions.id, unique));
+
+  const toUpdate = rows
+    .map((row) => {
+      const tags = withCentralBankTag(row.tags);
+      if (JSON.stringify(tags) === JSON.stringify(row.tags ?? [])) {
+        return null;
+      }
+      return { id: row.id, tags };
+    })
+    .filter((item): item is { id: string; tags: string[] } => item !== null);
+
+  if (toUpdate.length === 0) {
+    return;
   }
+
+  await Promise.all(
+    toUpdate.map((item) =>
+      db
+        .update(questions)
+        .set({ tags: item.tags })
+        .where(eq(questions.id, item.id)),
+    ),
+  );
 }
 
 /**
