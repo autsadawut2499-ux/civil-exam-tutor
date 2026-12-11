@@ -1,6 +1,6 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
-import { NetworkFirst, NetworkOnly } from "serwist";
+import { NetworkOnly } from "serwist";
 import { defaultCache } from "@serwist/turbopack/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist } from "serwist";
@@ -24,12 +24,11 @@ const serwist = new Serwist({
       handler: new NetworkOnly(),
     },
     {
-      matcher: ({ request, url }) =>
-        request.mode === "navigate" || url.pathname.startsWith("/media"),
-      handler: new NetworkFirst({
-        cacheName: "pages-network-first",
-        networkTimeoutSeconds: 5,
-      }),
+      // Never serve page HTML from a cache. Cached HTML points at old hashed
+      // JS/CSS chunks, which is what made old UI appear after a deploy.
+      // Offline still works via the `/~offline` fallback below.
+      matcher: ({ request }) => request.mode === "navigate",
+      handler: new NetworkOnly(),
     },
     ...defaultCache,
   ],
@@ -46,3 +45,19 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+// On every new deploy, the new service worker activates and removes every
+// runtime cache that was not created by Serwist itself (those are prefixed
+// "serwist"). This clears stale pages, RSC payloads, and old chunk caches.
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const names = await caches.keys();
+      await Promise.all(
+        names
+          .filter((name) => !name.startsWith("serwist"))
+          .map((name) => caches.delete(name)),
+      );
+    })(),
+  );
+});
