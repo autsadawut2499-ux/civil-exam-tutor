@@ -1,6 +1,6 @@
 "use client";
 
-import { SESSION_COOKIE, SESSION_HEADER } from "@/lib/session";
+import { SESSION_COOKIE, SESSION_HEADER } from "@/lib/session-constants";
 
 const STORAGE_KEY = "civil-exam-session-id";
 const COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 400;

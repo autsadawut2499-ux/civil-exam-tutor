@@ -7,7 +7,9 @@ import { usePathname } from "next/navigation";
 
 import { InstallAppCornerButton } from "@/components/app-shell/InstallAppCornerButton";
 import { APP_DESKTOP_TOP_NAV } from "@/components/nav-config";
+import { AUTH_CHANGED_EVENT } from "@/components/profile/AuthAccountPanel";
 import { readLocalPreferences } from "@/lib/learner-preferences";
+import { PROFILE_CHANGED_EVENT, readLocalProfile } from "@/lib/profile-local";
 
 const BRAND = "ศูนย์รวมข้อสอบนายช่างโยธา";
 
@@ -62,6 +64,67 @@ export function AppShellTopBar() {
   const pathname = usePathname();
   const subtitle = pageSubtitle(pathname);
   const [examHref, setExamHref] = useState("/exam");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAuthAvatar() {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        if (!res.ok || cancelled) {
+          return;
+        }
+        const data = (await res.json()) as {
+          authenticated?: boolean;
+          user?: { displayName?: string; photoDataUrl?: string | null } | null;
+        };
+        if (cancelled) {
+          return;
+        }
+        if (data.authenticated && data.user) {
+          setAvatarUrl(data.user.photoDataUrl || null);
+          setDisplayName(data.user.displayName || null);
+        } else {
+          setAvatarUrl(null);
+          setDisplayName(null);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
+    function onAuthChanged(e: Event) {
+      const detail = (
+        e as CustomEvent<{
+          user?: { displayName?: string; photoDataUrl?: string | null } | null;
+        }>
+      ).detail;
+      if (detail?.user) {
+        setAvatarUrl(detail.user.photoDataUrl || null);
+        setDisplayName(detail.user.displayName || null);
+      } else {
+        setAvatarUrl(null);
+        setDisplayName(null);
+      }
+    }
+
+    function onProfileChanged() {
+      const local = readLocalProfile();
+      if (local.photoDataUrl) {
+        setAvatarUrl(local.photoDataUrl);
+      }
+    }
+
+    void loadAuthAvatar();
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    window.addEventListener(PROFILE_CHANGED_EVENT, onProfileChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+      window.removeEventListener(PROFILE_CHANGED_EVENT, onProfileChanged);
+    };
+  }, []);
 
   useEffect(() => {
     function syncExamHref() {
@@ -147,7 +210,15 @@ export function AppShellTopBar() {
                 profileActive ? " is-active" : ""
               }`}
             >
-              {profileItem.label}
+              {avatarUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={avatarUrl}
+                  alt={displayName || profileItem.label}
+                  className="app-shell-topbar-avatar"
+                />
+              ) : null}
+              <span>{displayName || profileItem.label}</span>
             </Link>
           ) : null}
           <InstallAppCornerButton />

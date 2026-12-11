@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
 
 import { APP_TAB_NAV } from "@/components/nav-config";
+import { AUTH_CHANGED_EVENT } from "@/components/profile/AuthAccountPanel";
+import { PROFILE_CHANGED_EVENT, readLocalProfile } from "@/lib/profile-local";
 
 function TabIcon({ name, active }: { name: string; active: boolean }) {
   const stroke = active ? "#ffffff" : "#0f172a";
@@ -67,6 +69,54 @@ export function AppTabBar() {
   const pathname = usePathname();
   const router = useRouter();
   const [optimisticPath, setOptimisticPath] = useState(pathname);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/auth/me", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            authenticated?: boolean;
+            user?: { photoDataUrl?: string | null } | null;
+          } | null,
+        ) => {
+          if (!cancelled) {
+            setAvatarUrl(
+              data?.authenticated && data.user?.photoDataUrl
+                ? data.user.photoDataUrl
+                : null,
+            );
+          }
+        },
+      )
+      .catch(() => {
+        /* ignore */
+      });
+
+    function onAuthChanged(e: Event) {
+      const detail = (
+        e as CustomEvent<{ user?: { photoDataUrl?: string | null } | null }>
+      ).detail;
+      setAvatarUrl(detail?.user?.photoDataUrl || null);
+    }
+
+    function onProfileChanged() {
+      const local = readLocalProfile();
+      if (local.photoDataUrl) {
+        setAvatarUrl(local.photoDataUrl);
+      }
+    }
+
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    window.addEventListener(PROFILE_CHANGED_EVENT, onProfileChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+      window.removeEventListener(PROFILE_CHANGED_EVENT, onProfileChanged);
+    };
+  }, []);
 
   useEffect(() => {
     setOptimisticPath(pathname);
@@ -120,7 +170,16 @@ export function AppTabBar() {
                 onClick={(event) => onTabClick(item.href, event)}
               >
                 <span className="app-tab-bar-icon">
-                  <TabIcon name={item.icon} active={active} />
+                  {isProfile && avatarUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={avatarUrl}
+                      alt="รูปโปรไฟล์"
+                      className="app-tab-bar-avatar"
+                    />
+                  ) : (
+                    <TabIcon name={item.icon} active={active} />
+                  )}
                 </span>
                 <span className="app-tab-bar-label">{item.label}</span>
               </Link>

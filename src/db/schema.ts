@@ -597,14 +597,30 @@ export const tutorialVideos = pgTable(
   ],
 );
 
-/** --- อนาคต: ผู้ใช้ / แพ็กเกจ --- */
-export const users = pgTable("users", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  email: varchar("email", { length: 255 }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+/** --- บัญชีผู้ใช้ผู้เรียน (สร้างโปรไฟล์ + ลงชื่อเข้าใช้ด้วยเบอร์โทร + PIN 6 หลัก) --- */
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    phone: varchar("phone", { length: 10 }),
+    pinHash: varchar("pin_hash", { length: 255 }),
+    displayName: varchar("display_name", { length: 120 }),
+    sessionId: varchar("session_id", { length: 64 }),
+    failedPinAttempts: integer("failed_pin_attempts").default(0).notNull(),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    email: varchar("email", { length: 255 }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("users_phone_unique").on(t.phone),
+    uniqueIndex("users_session_id_unique").on(t.sessionId),
+  ],
+);
 
 export const packages = pgTable("packages", {
   id: uuid("id").defaultRandom().primaryKey(),

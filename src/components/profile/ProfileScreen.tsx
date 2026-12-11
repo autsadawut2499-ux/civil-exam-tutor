@@ -4,6 +4,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { AddressFields } from "@/components/profile/AddressFields";
 import {
+  AuthAccountPanel,
+  type AuthAccountUser,
+} from "@/components/profile/AuthAccountPanel";
+import { PhoneTenDigitInput } from "@/components/profile/PhoneTenDigitInput";
+import {
   EMPTY_PROFILE,
   formatAddressLine,
   isProfileComplete,
@@ -19,6 +24,7 @@ import {
 } from "@/lib/profile-sync";
 
 export function ProfileScreen() {
+  const [authUser, setAuthUser] = useState<AuthAccountUser | null>(null);
   const [profile, setProfile] = useState<LocalProfile>(EMPTY_PROFILE);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -71,6 +77,44 @@ export function ProfileScreen() {
 
   const complete = isProfileComplete(profile);
 
+  async function handleAuthChanged(nextUser: AuthAccountUser | null) {
+    setAuthUser(nextUser);
+    if (!nextUser) {
+      setProfile(EMPTY_PROFILE);
+      setEditing(false);
+      return;
+    }
+    try {
+      const fromDb = await loadProfileFromDatabase();
+      if (fromDb) {
+        const merged = normalizeProfile(
+          {
+            ...fromDb,
+            name: fromDb.name || nextUser.displayName,
+            phone: fromDb.phone || nextUser.phone,
+          },
+          { trim: true },
+        );
+        setProfile(merged);
+        setEditing(false);
+      } else {
+        setProfile((prev) =>
+          normalizeProfile(
+            {
+              ...prev,
+              name: prev.name || nextUser.displayName,
+              phone: nextUser.phone,
+            },
+            { trim: true },
+          ),
+        );
+        setEditing(false);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   async function save() {
     const next = normalizeProfile(profile, { trim: true });
     if (!isProfileComplete(next)) {
@@ -118,18 +162,11 @@ export function ProfileScreen() {
   return (
     <div className={`profile-screen ${editing ? "is-editing" : ""}`}>
       <div className="profile-body">
-        {!complete ? (
-          <p className="profile-required-banner" role="status">
-            จำเป็นต้องกรอกชื่อ ที่อยู่ (เลขที่ หมู่บ้าน ตำบล อำเภอ จังหวัด)
-            เบอร์โทร และอัปโหลดรูป
-          </p>
-        ) : (
-          <p className="profile-status-chip" role="status">
-            โปรไฟล์ครบแล้ว · ซิงก์ฐานข้อมูล
-          </p>
-        )}
+        <AuthAccountPanel onAuthChanged={(u) => void handleAuthChanged(u)} />
 
-        <div className="profile-avatar-wrap">
+        {authUser ? (
+          <>
+            <div className="profile-avatar-wrap">
           <div className="profile-avatar-ring">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -228,22 +265,20 @@ export function ProfileScreen() {
               }
             />
 
-            <label className="profile-field">
-              <span className="profile-field-label">เบอร์โทร</span>
-              <input
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
+            <div className="profile-field">
+              <span className="profile-field-label">
+                เบอร์โทร (10 หลัก ขึ้นต้นด้วย 0)
+              </span>
+              <PhoneTenDigitInput
+                idPrefix="profile-phone"
                 value={profile.phone}
-                placeholder="08x-xxx-xxxx"
-                onChange={(e) =>
+                onChange={(digits) =>
                   setProfile((p) =>
-                    normalizeProfile({ ...p, phone: e.target.value }),
+                    normalizeProfile({ ...p, phone: digits }),
                   )
                 }
-                className="profile-field-input"
               />
-            </label>
+            </div>
           </div>
         )}
 
@@ -297,6 +332,8 @@ export function ProfileScreen() {
             </div>
           )}
         </div>
+          </>
+        ) : null}
       </div>
     </div>
   );
