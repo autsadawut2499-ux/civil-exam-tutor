@@ -2,6 +2,10 @@ import "server-only";
 
 import { getDb } from "@/db";
 import { getAgencySyllabusFromDb } from "@/modules/exam-syllabus/service";
+import {
+  OAG_AI_SYSTEM_PROMPT,
+  OAG_SYLLABUS_ITEMS,
+} from "@/modules/generation/oag-curriculum";
 
 import { getAgencyExamGuidelineStatus } from "./service";
 import {
@@ -40,6 +44,36 @@ export async function loadAgencyExamGenerationContext(
   const retryIds = (filter?.retryTopics ?? [])
     .map((t) => (typeof t === "number" ? t : Number.parseInt(t, 10)))
     .filter((n) => Number.isFinite(n));
+
+  // เฉพาะสำนักงานอัยการสูงสุด (oag): ยึดหลักสูตร 12 หัวข้อ (กลุ่มราชการ/กฎหมาย 1-5, กลุ่มงานช่าง 6-12)
+  if (agencySlug === "oag") {
+    const allowedIds =
+      retryIds.length > 0
+        ? new Set(retryIds)
+        : filter?.syllabusItemIds?.length
+          ? new Set(filter.syllabusItemIds)
+          : null;
+    const allowedCategories = filter?.categories?.length
+      ? new Set(filter.categories)
+      : null;
+    const oagItems = OAG_SYLLABUS_ITEMS.filter((item) => {
+      if (allowedIds && !allowedIds.has(item.syllabus_item_id)) {
+        return false;
+      }
+      if (allowedCategories && !allowedCategories.has(item.category)) {
+        return false;
+      }
+      return true;
+    });
+    return {
+      departmentCode: status.agency.slug,
+      departmentName: status.agency.title,
+      syllabusItems: oagItems.length > 0 ? oagItems : OAG_SYLLABUS_ITEMS,
+      aiSystemPrompt: OAG_AI_SYSTEM_PROMPT,
+      guidelineRevisionId: published.id,
+      guidelineRevisionNo: published.revisionNo,
+    };
+  }
 
   const fromDb = await getAgencySyllabusFromDb(agencySlug, {
     categories: filter?.categories,

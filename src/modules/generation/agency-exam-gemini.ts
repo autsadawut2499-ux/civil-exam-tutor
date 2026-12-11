@@ -9,6 +9,7 @@ import {
 } from "@/lib/ai-timeout";
 
 import { renderDepartmentForemanExamPrompt } from "./prompts/department-foreman-exam";
+import { buildOagReferenceBlockForTopics } from "./oag-reference-loader";
 import {
   chunkTopicPlanIntoBatches,
   isDuplicateStem,
@@ -145,13 +146,30 @@ export async function generateAgencyExamQuestionsWithGemini(
   );
   const planSource = topicRows.length > 0 ? topicRows : ctx.syllabusItems;
 
+  const isOagStrict = ctx.departmentCode === "oag";
   const plan = planBalancedTopicRounds(planSource, targetTotal, {
     preferredIds: retryIds,
   });
-  const batches = chunkTopicPlanIntoBatches(plan, BATCH_SIZE);
+
+  // เฉพาะสำนักงานอัยการสูงสุด (oag): แยก batch กลุ่มราชการ/กฎหมาย (1-5) กับกลุ่มงานช่าง (6-12) ไม่ปนในรอบเดียวกัน
+  const batches = isOagStrict
+    ? [
+        ...chunkTopicPlanIntoBatches(
+          plan.filter((item) => item.syllabus_item_id <= 5),
+          BATCH_SIZE,
+        ),
+        ...chunkTopicPlanIntoBatches(
+          plan.filter((item) => item.syllabus_item_id >= 6),
+          BATCH_SIZE,
+        ),
+      ]
+    : chunkTopicPlanIntoBatches(plan, BATCH_SIZE);
 
   const topicTitleById = new Map(
     planSource.map((item) => [item.syllabus_item_id, item.title]),
+  );
+  const topicCategoryById = new Map(
+    planSource.map((item) => [item.syllabus_item_id, item.category]),
   );
   const estimatedRounds = Math.max(
     1,
@@ -265,6 +283,15 @@ export async function generateAgencyExamQuestionsWithGemini(
           : `สร้างรอบที่ ${round} · รวม ${trimmedFocus.length} หัวข้อ (~${batchNeed} ข้อ)`,
     });
 
+    const oagRefBlock = isOagStrict
+      ? await buildOagReferenceBlockForTopics(
+          trimmedFocus.map((f) => f.syllabus_item_id),
+        )
+      : "";
+    const combinedInstructions = [ctx.aiSystemPrompt, oagRefBlock]
+      .filter((s): s is string => Boolean(s && s.trim().length > 0))
+      .join("\n\n");
+
     const prompt = renderDepartmentForemanExamPrompt({
       departmentCode: ctx.departmentCode,
       departmentName: ctx.departmentName,
@@ -275,7 +302,7 @@ export async function generateAgencyExamQuestionsWithGemini(
       retryTopicsJson,
       roundFocusJson: JSON.stringify(trimmedFocus, null, 2),
       avoidTopicsJson: avoidPayload(seen, avoidStems),
-      additionalAgencyInstructions: ctx.aiSystemPrompt,
+      additionalAgencyInstructions: combinedInstructions || null,
     });
 
     let text: string;
@@ -319,40 +346,63 @@ export async function generateAgencyExamQuestionsWithGemini(
         continue;
       }
       if (!validIds.has(mapped.syllabusItemId ?? -1)) {
-        if (fallbackId == null) {
+        // เฉพาะ oag: ตัดทิ้งทันทีถ้า AI ตอบ syllabus_item_id นอกกรอบ 1-12
+        if (isOagStrict || fallbackId == null) {
           continue;
         }
+        const fallbackCat =
+          topicCategoryById.get(fallbackId) || raw.category || "civil_core";
         mapped = {
           ...mapped,
           syllabusItemId: fallbackId,
-          topic: `syllabus:${fallbackId} · ${raw.category || "civil_core"}`,
+          topic: `syllabus:${fallbackId} · ${fallbackCat}`,
         };
       }
 
       const sid = mapped.syllabusItemId ?? -1;
       const leftForId = remainingById.get(sid);
       if (leftForId == null || leftForId <= 0) {
-        // รับข้อจากหัวข้ออื่นในรอบนี้ถ้ายังมีโควต้ารวม
+        // รับข้อจากหัวข้ออื่นในรอบนี้ถ้ายังมีโควต้ารวม (สำหรับ oag ห้ามย้ายข้ามกลุ่ม 1-5 กับ 6-12)
         const anyLeft = [...remainingById.values()].some((n) => n > 0);
         if (!anyLeft) {
           continue;
         }
-        const reassign = trimmedFocus.find(
-          (f) => (remainingById.get(f.syllabus_item_id) ?? 0) > 0,
-        );
+        const sourceIsOagLaw = sid >= 1 && sid <= 5;
+        const reassign = trimmedFocus.find((f) => {
+          if ((remainingById.get(f.syllabus_item_id) ?? 0) <= 0) {
+            return false;
+          }
+          if (isOagStrict) {
+            const targetIsOagLaw =
+              f.syllabus_item_id >= 1 && f.syllabus_item_id <= 5;
+            return sourceIsOagLaw === targetIsOagLaw;
+          }
+          return true;
+        });
         if (!reassign) {
           continue;
         }
+        const reassignCat =
+          topicCategoryById.get(reassign.syllabus_item_id) ||
+          raw.category ||
+          "civil_core";
         mapped = {
           ...mapped,
           syllabusItemId: reassign.syllabus_item_id,
-          topic: `syllabus:${reassign.syllabus_item_id} · ${raw.category || "civil_core"}`,
+          topic: `syllabus:${reassign.syllabus_item_id} · ${reassignCat}`,
         };
       }
 
       const assignId = mapped.syllabusItemId ?? -1;
       if ((remainingById.get(assignId) ?? 0) <= 0) {
         continue;
+      }
+      const authoritativeCat = topicCategoryById.get(assignId);
+      if (authoritativeCat) {
+        mapped = {
+          ...mapped,
+          topic: `syllabus:${assignId} · ${authoritativeCat}`,
+        };
       }
       if (isDuplicateStem(mapped.stem, seen)) {
         continue;

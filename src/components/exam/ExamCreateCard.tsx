@@ -21,6 +21,13 @@ type SyllabusTopic = {
   subtopics?: string[];
 };
 
+type AgencyExamSet = {
+  id: string;
+  title: string;
+  questionCount: number;
+  createdAt: string;
+};
+
 type ProgressState = {
   percent: number;
   message: string;
@@ -72,6 +79,11 @@ export function ExamCreateCard() {
     attemptId: string;
     title?: string;
   } | null>(null);
+  const [setsOpen, setSetsOpen] = useState(false);
+  const [agencySets, setAgencySets] = useState<AgencyExamSet[]>([]);
+  const [loadingSets, setLoadingSets] = useState(false);
+  const [setsError, setSetsError] = useState<string | null>(null);
+  const [startingSetId, setStartingSetId] = useState<string | null>(null);
   const [progress, setProgress] = useState<ProgressState>({
     percent: 0,
     message: "",
@@ -386,6 +398,75 @@ export function ExamCreateCard() {
     Math.max(0, topicTotal - 1),
   );
 
+  async function loadAgencySets(slug: string) {
+    if (!slug) {
+      setAgencySets([]);
+      return;
+    }
+    setLoadingSets(true);
+    setSetsError(null);
+    try {
+      const res = await fetch(
+        `/api/agencies/${encodeURIComponent(slug)}/sets`,
+        { cache: "no-store" },
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        sets?: AgencyExamSet[];
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error ?? "โหลดชุดสอบไม่สำเร็จ");
+      }
+      setAgencySets(Array.isArray(data.sets) ? data.sets : []);
+    } catch (err) {
+      setSetsError(
+        err instanceof Error ? err.message : "โหลดชุดสอบไม่สำเร็จ",
+      );
+    } finally {
+      setLoadingSets(false);
+    }
+  }
+
+  function handleToggleSets() {
+    const nextOpen = !setsOpen;
+    setSetsOpen(nextOpen);
+    if (nextOpen && agencySlug) {
+      void loadAgencySets(agencySlug);
+    }
+  }
+
+  async function handleStartExistingSet(setId: string) {
+    if (startingSetId) {
+      return;
+    }
+    setStartingSetId(setId);
+    setSetsError(null);
+    try {
+      const startRes = await fetch("/api/exams/start", {
+        method: "POST",
+        headers: sessionHeaders(),
+        body: JSON.stringify({ setId }),
+      });
+      const startData = (await startRes.json().catch(() => ({}))) as {
+        attemptId?: string;
+        error?: string;
+      };
+      if (!startRes.ok || !startData.attemptId) {
+        throw new Error(startData.error ?? "เปิดชุดข้อสอบไม่สำเร็จ");
+      }
+      writeLocalPreferences({
+        departmentCode: agencySlug,
+        inProgressAttemptId: startData.attemptId,
+      });
+      window.location.assign(`/exam/${startData.attemptId}`);
+    } catch (err) {
+      setSetsError(
+        err instanceof Error ? err.message : "เปิดชุดข้อสอบไม่สำเร็จ",
+      );
+      setStartingSetId(null);
+    }
+  }
+
   function goBack() {
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
@@ -427,8 +508,80 @@ export function ExamCreateCard() {
         />
       </div>
       <article className="exam-create-card note-card">
-        <p className="exam-create-kicker">หน้าทำแบบทดสอบ</p>
-        <h1 className="exam-create-title">สร้างข้อสอบก่อนเริ่มทำ</h1>
+        <div className="exam-create-head-row">
+          <div>
+            <p className="exam-create-kicker">หน้าทำแบบทดสอบ</p>
+            <h1 className="exam-create-title">สร้างข้อสอบก่อนเริ่มทำ</h1>
+          </div>
+          <button
+            type="button"
+            className={`exam-create-sets-btn tap-target${setsOpen ? " is-open" : ""}`}
+            disabled={!agencySlug}
+            onClick={handleToggleSets}
+          >
+            ชุดสอบวิชานี้
+          </button>
+        </div>
+
+        {setsOpen ? (
+          <section
+            className="exam-create-sets-panel"
+            aria-label="รายการชุดข้อสอบของวิชานี้"
+          >
+            <div className="exam-create-sets-panel-head">
+              <strong className="exam-create-sets-panel-title">
+                ชุดสอบทั้งหมด · {displayAgencyTitle}
+              </strong>
+              <button
+                type="button"
+                className="exam-create-sets-close"
+                onClick={() => setSetsOpen(false)}
+              >
+                ปิด
+              </button>
+            </div>
+            {loadingSets ? (
+              <p className="exam-create-sets-empty">กำลังโหลดชุดข้อสอบ…</p>
+            ) : setsError ? (
+              <p className="exam-create-sets-error" role="alert">
+                {setsError}
+              </p>
+            ) : agencySets.length === 0 ? (
+              <p className="exam-create-sets-empty">
+                ยังไม่มีชุดข้อสอบของวิชานี้ กดปุ่ม &ldquo;สร้างข้อสอบ&rdquo;
+                ด้านล่างเพื่อสร้างชุดแรกได้เลย
+              </p>
+            ) : (
+              <ul className="exam-create-sets-list">
+                {agencySets.map((item, idx) => (
+                  <li key={item.id} className="exam-create-sets-item">
+                    <div className="exam-create-sets-item-info">
+                      <span className="exam-create-sets-item-title">
+                        ชุดที่ {agencySets.length - idx} · {item.title}
+                      </span>
+                      <span className="exam-create-sets-item-meta">
+                        {item.questionCount} ข้อ ·{" "}
+                        {new Date(item.createdAt).toLocaleDateString("th-TH", {
+                          day: "numeric",
+                          month: "short",
+                          year: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="exam-create-sets-open-btn tap-target"
+                      disabled={startingSetId !== null}
+                      onClick={() => void handleStartExistingSet(item.id)}
+                    >
+                      {startingSetId === item.id ? "กำลังเปิด…" : "ทำชุดนี้"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ) : null}
 
         {resumeAttempt ? (
           <div className="exam-create-resume" role="status">

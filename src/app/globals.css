@@ -6665,3 +6665,139 @@ html[data-viewport="desktop"] .dashboard-footnote {
   gap: 1rem;
   padding-bottom: 1.5rem;
 }
+
+/* ===== "ชุดสอบวิชานี้" button & panel at top of ExamCreateCard ===== */
+.exam-create-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.exam-create-sets-btn {
+  flex-shrink: 0;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.7rem;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 0.45rem 0.8rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.exam-create-sets-btn:hover,
+.exam-create-sets-btn.is-open {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.exam-create-sets-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.exam-create-sets-panel {
+  border-radius: 0.85rem;
+  border: 1px solid #dbeafe;
+  background: #f8fafc;
+  padding: 0.75rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.exam-create-sets-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.exam-create-sets-panel-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.exam-create-sets-close {
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+}
+
+.exam-create-sets-empty {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.exam-create-sets-error {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #b91c1c;
+}
+
+.exam-create-sets-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.exam-create-sets-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  border-radius: 0.7rem;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  padding: 0.55rem 0.65rem;
+}
+
+.exam-create-sets-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.exam-create-sets-item-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
+}
+
+.exam-create-sets-item-meta {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.exam-create-sets-open-btn {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 0.6rem;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 800;
+  padding: 0.42rem 0.75rem;
+  cursor: pointer;
+}
+
+.exam-create-sets-open-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

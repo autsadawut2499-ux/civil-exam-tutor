@@ -1,4 +1,5 @@
 import { getAgencySyllabusFromDb } from "@/modules/exam-syllabus/service";
+import { OAG_SYLLABUS_ITEMS } from "@/modules/generation/oag-curriculum";
 import { jsonError, jsonOk } from "@/lib/http";
 
 type RouteContext = { params: Promise<{ slug: string }> };
@@ -26,6 +27,14 @@ export async function GET(request: Request, context: RouteContext) {
         `กรม ${slug} ยังไม่มีแนวทาง published หรือยังไม่ได้ซิงก์ syllabus`,
         404,
       );
+    }
+
+    if (slug === "oag") {
+      return jsonOk({
+        ...data,
+        items: OAG_SYLLABUS_ITEMS,
+        rawCount: OAG_SYLLABUS_ITEMS.length,
+      });
     }
 
     return jsonOk(data);
