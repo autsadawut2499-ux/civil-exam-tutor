@@ -8,42 +8,17 @@ import { usePathname } from "next/navigation";
 import { APP_DESKTOP_TOP_NAV } from "@/components/nav-config";
 import { readLocalPreferences } from "@/lib/learner-preferences";
 import { DEFAULT_MOCK_USER } from "@/lib/mock-user";
-
-const BRAND = "ศูนย์รวมข้อสอบนายช่างโยธา";
-
-function pageSubtitle(pathname: string): string {
-  if (pathname === "/") {
-    return "AI-Powered Civil Engineering Exam Prep";
-  }
-  if (pathname.startsWith("/profile")) {
-    return "โปรไฟล์ของฉัน";
-  }
-  if (pathname.startsWith("/history")) {
-    return "ประวัติการสอบ";
-  }
-  if (pathname.startsWith("/media")) {
-    return "คลิปวิดีโอ";
-  }
-  if (pathname.startsWith("/calculator")) {
-    return "เครื่องคิดเลข";
-  }
-  if (pathname.startsWith("/advisor")) {
-    return "AI ที่ปรึกษา";
-  }
-  if (pathname === "/exam" || pathname.startsWith("/exam/")) {
-    return "หน้าทำแบบทดสอบ";
-  }
-  if (pathname.startsWith("/generate")) {
-    return "สร้างข้อสอบ";
-  }
-  if (pathname.startsWith("/review")) {
-    return "ทวนข้อผิด";
-  }
-  if (pathname.startsWith("/admin")) {
-    return "หน้าแอดมิน";
-  }
-  return "Exam Prep Hub";
-}
+import {
+  NAVBAR_COPY,
+  NAVBAR_LOCALE_CHANGED_EVENT,
+  type NavbarLocale,
+  navbarBrand,
+  navbarNavLabel,
+  navbarSubtitleForPath,
+  navbarUserLabel,
+  readNavbarLocale,
+  writeNavbarLocale,
+} from "@/lib/navbar-i18n";
 
 function isNavActive(pathname: string, href: string, kind: string): boolean {
   if (kind === "exam") {
@@ -58,10 +33,59 @@ function isNavActive(pathname: string, href: string, kind: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+function LanguageToggle({
+  locale,
+  onChange,
+  ariaLabel,
+}: {
+  locale: NavbarLocale;
+  onChange: (next: NavbarLocale) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <div className="app-shell-lang-toggle" role="group" aria-label={ariaLabel}>
+      <button
+        type="button"
+        className={`app-shell-lang-btn${locale === "th" ? " is-active" : ""}`}
+        aria-pressed={locale === "th"}
+        onClick={() => onChange("th")}
+      >
+        TH
+      </button>
+      <span className="app-shell-lang-sep" aria-hidden>
+        |
+      </span>
+      <button
+        type="button"
+        className={`app-shell-lang-btn${locale === "en" ? " is-active" : ""}`}
+        aria-pressed={locale === "en"}
+        onClick={() => onChange("en")}
+      >
+        EN
+      </button>
+    </div>
+  );
+}
+
 export function AppShellTopBar() {
   const pathname = usePathname();
-  const subtitle = pageSubtitle(pathname);
+  const [locale, setLocale] = useState<NavbarLocale>("th");
   const [examHref, setExamHref] = useState("/exam");
+
+  useEffect(() => {
+    setLocale(readNavbarLocale());
+    function onLocaleChanged(event: Event) {
+      const detail = (event as CustomEvent<{ locale?: NavbarLocale }>).detail;
+      if (detail?.locale === "th" || detail?.locale === "en") {
+        setLocale(detail.locale);
+      } else {
+        setLocale(readNavbarLocale());
+      }
+    }
+    window.addEventListener(NAVBAR_LOCALE_CHANGED_EVENT, onLocaleChanged);
+    return () =>
+      window.removeEventListener(NAVBAR_LOCALE_CHANGED_EVENT, onLocaleChanged);
+  }, []);
 
   useEffect(() => {
     function syncExamHref() {
@@ -75,24 +99,30 @@ export function AppShellTopBar() {
       window.removeEventListener("civil-exam-prefs-changed", syncExamHref);
   }, [pathname]);
 
-  const homeActive = pathname === "/";
-  const mainNav = APP_DESKTOP_TOP_NAV.filter(
-    (item) => item.href !== "/" && item.kind !== "profile",
-  );
+  function changeLocale(next: NavbarLocale) {
+    setLocale(next);
+    writeNavbarLocale(next);
+  }
+
+  const copy = NAVBAR_COPY[locale] ?? NAVBAR_COPY.th;
+  const brand = navbarBrand(locale);
+  const userLabel = navbarUserLabel(locale);
+  const subtitle = navbarSubtitleForPath(pathname, locale);
+  const mainNav = APP_DESKTOP_TOP_NAV.filter((item) => item.kind !== "profile");
   const profileItem = APP_DESKTOP_TOP_NAV.find((item) => item.kind === "profile");
   const profileActive = profileItem
     ? isNavActive(pathname, profileItem.href, profileItem.kind)
     : false;
 
   return (
-    <header className="app-shell-topbar" role="banner">
+    <header className="app-shell-topbar" role="banner" data-navbar-locale={locale}>
       <div className="app-shell-topbar-inner">
         <div className="app-shell-topbar-left">
           <Link
             href="/"
             prefetch
             className="app-shell-topbar-brand-link"
-            aria-label="ไปหน้าแรก"
+            aria-label={copy.brandGoHome || "ไปหน้าแรก"}
           >
             <Image
               src="/brand/logo-ai.jpg"
@@ -103,26 +133,20 @@ export function AppShellTopBar() {
               priority
             />
             <div className="app-shell-topbar-text">
-              <p className="app-shell-topbar-brand">{BRAND}</p>
+              <p className="app-shell-topbar-brand">{brand}</p>
               <p className="app-shell-topbar-sub">{subtitle}</p>
             </div>
           </Link>
-          <Link
-            href="/"
-            prefetch
-            className={`app-shell-topbar-home${homeActive ? " is-active" : ""}`}
-          >
-            หน้าแรก
-          </Link>
         </div>
 
-        <nav className="app-shell-topbar-nav" aria-label="เมนูเดสก์ท็อป">
+        <nav className="app-shell-topbar-nav" aria-label={copy.navAria || "เมนูเดสก์ท็อป"}>
           <ul className="app-shell-topbar-nav-list">
             {mainNav.map((item) => {
               const active = isNavActive(pathname, item.href, item.kind);
               const href = item.kind === "exam" ? examHref : item.href;
+              const label = navbarNavLabel(locale, item.navKey);
               return (
-                <li key={`${item.kind}-${item.label}`}>
+                <li key={item.navKey}>
                   <Link
                     href={href}
                     prefetch
@@ -130,7 +154,7 @@ export function AppShellTopBar() {
                       active ? " is-active" : ""
                     }`}
                   >
-                    {item.label}
+                    {label}
                   </Link>
                 </li>
               );
@@ -139,6 +163,11 @@ export function AppShellTopBar() {
         </nav>
 
         <div className="app-shell-topbar-trailing">
+          <LanguageToggle
+            locale={locale}
+            onChange={changeLocale}
+            ariaLabel={copy.langToggleAria || "สลับภาษา"}
+          />
           {profileItem ? (
             <Link
               href={profileItem.href}
@@ -150,10 +179,10 @@ export function AppShellTopBar() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={DEFAULT_MOCK_USER.photoUrl}
-                alt={DEFAULT_MOCK_USER.displayName}
+                alt={userLabel}
                 className="app-shell-topbar-avatar"
               />
-              <span>{DEFAULT_MOCK_USER.displayName}</span>
+              <span>{userLabel}</span>
             </Link>
           ) : null}
         </div>
