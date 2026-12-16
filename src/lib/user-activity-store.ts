@@ -4,7 +4,6 @@
  */
 
 export const USER_ACTIVITY_STORAGE_KEY = "civil-exam-user-activity-v1";
-export const INSTALL_BANNER_DISMISSED_KEY = "civil-exam-install-banner-dismissed";
 export const FIRST_SEEN_AT_KEY = "civil-exam-first-seen-at";
 
 export type UserActivityKind =
@@ -14,10 +13,7 @@ export type UserActivityKind =
   | "exam_resume"
   | "exam_submit"
   | "result_view"
-  | "history_view"
-  | "install_prompt_shown"
-  | "install_accepted"
-  | "install_dismissed";
+  | "history_view";
 
 export type UserActivityEntry = {
   id: string;
@@ -115,29 +111,6 @@ export function isFirstVisitSession(): boolean {
   }
   const store = readUserActivityStore();
   return store.openCount <= 1;
-}
-
-export function hasDismissedInstallBanner(): boolean {
-  if (typeof window === "undefined") {
-    return true;
-  }
-  return localStorage.getItem(INSTALL_BANNER_DISMISSED_KEY) === "1";
-}
-
-export function dismissInstallBanner() {
-  if (typeof window === "undefined") {
-    return;
-  }
-  localStorage.setItem(INSTALL_BANNER_DISMISSED_KEY, "1");
-  recordUserActivity("install_dismissed");
-}
-
-export function markInstallAccepted() {
-  if (typeof window === "undefined") {
-    return;
-  }
-  localStorage.setItem(INSTALL_BANNER_DISMISSED_KEY, "1");
-  recordUserActivity("install_accepted");
 }
 
 /** เรียกครั้งเดียวตอนเปิดแอป — เตรียม store + นับ open */

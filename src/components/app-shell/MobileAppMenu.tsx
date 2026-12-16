@@ -10,7 +10,6 @@ import {
   type MouseEvent,
 } from "react";
 
-import { InstallAppMenuItem } from "@/components/app-shell/InstallAppCornerButton";
 import { APP_HAMBURGER_NAV } from "@/components/nav-config";
 import { readLocalPreferences } from "@/lib/learner-preferences";
 import type { LearnerBootstrapResponse } from "@/types/learner";
@@ -214,7 +213,6 @@ export function MobileAppMenu() {
                     </li>
                   );
                 })}
-                <InstallAppMenuItem onDone={() => setOpen(false)} />
               </ul>
             </nav>
           </div>

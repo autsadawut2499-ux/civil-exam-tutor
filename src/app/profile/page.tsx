@@ -3,7 +3,7 @@ import { buildPageMetadata } from "@/lib/seo/metadata";
 
 export const metadata = buildPageMetadata({
   title: "โปรไฟล์",
-  description: "จัดการโปรไฟล์ผู้ใช้ในศูนย์รวมข้อสอบนายช่างโยธา",
+  description: "โปรไฟล์ผู้ใช้งานในศูนย์รวมข้อสอบนายช่างโยธา",
   path: "/profile",
   noIndex: true,
 });

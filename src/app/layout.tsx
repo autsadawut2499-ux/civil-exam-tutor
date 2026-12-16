@@ -8,7 +8,6 @@ import { AppFooter } from "@/components/app-shell/AppFooter";
 import { GlobalOverlays } from "@/components/app-shell/GlobalOverlays";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { AppViewportShell } from "@/components/preview/AppViewportShell";
-import { ProfileSetupGate } from "@/components/profile/ProfileSetupGate";
 import { SiteNav } from "@/components/SiteNav";
 import { UserBootstrap } from "@/components/UserBootstrap";
 import {
@@ -150,7 +149,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <main className="app-main">{children}</main>
               <AppFooter />
               <GlobalOverlays />
-              <ProfileSetupGate />
             </AppViewportShell>
           </AdvisorUiProvider>
         </SerwistProvider>
