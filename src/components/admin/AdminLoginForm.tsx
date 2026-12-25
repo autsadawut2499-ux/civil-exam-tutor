@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -10,19 +10,19 @@ import {
 } from "react";
 
 const PIN_LENGTH = 6;
+const LOGIN_TIMEOUT_MS = 10_000;
 
 export function AdminLoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const next = searchParams.get("next") ?? "/admin";
   const [digits, setDigits] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
-  const digitsRef = useRef(digits);
-  digitsRef.current = digits;
+  const digitsRef = useRef<string[]>([]);
 
   const clearPin = useCallback(() => {
+    digitsRef.current = [];
     setDigits([]);
     submittingRef.current = false;
   }, []);
@@ -35,10 +35,17 @@ export function AdminLoginForm() {
       submittingRef.current = true;
       setLoading(true);
       setError(null);
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(
+        () => controller.abort(),
+        LOGIN_TIMEOUT_MS,
+      );
       try {
         const res = await fetch("/api/admin/login", {
           method: "POST",
           credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ password: pin }),
         });
@@ -53,15 +60,23 @@ export function AdminLoginForm() {
           setLoading(false);
           return;
         }
-        router.replace(next.startsWith("/admin") ? next : "/admin");
-        router.refresh();
-      } catch {
-        setError("เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่");
+        const target = next.startsWith("/admin") ? next : "/admin";
+        window.location.assign(target);
+      } catch (err) {
+        const isTimeout =
+          err instanceof DOMException && err.name === "AbortError";
+        setError(
+          isTimeout
+            ? "การเชื่อมต่อหมดเวลา (10 วินาที) กรุณาลองใหม่"
+            : "เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่",
+        );
         clearPin();
         setLoading(false);
+      } finally {
+        window.clearTimeout(timeoutId);
       }
     },
-    [clearPin, next, router],
+    [clearPin, next],
   );
 
   const pushDigit = useCallback(
@@ -69,17 +84,16 @@ export function AdminLoginForm() {
       if (loading || submittingRef.current) {
         return;
       }
+      if (digitsRef.current.length >= PIN_LENGTH) {
+        return;
+      }
       setError(null);
-      setDigits((prev) => {
-        if (prev.length >= PIN_LENGTH) {
-          return prev;
-        }
-        const nextDigits = [...prev, digit];
-        if (nextDigits.length === PIN_LENGTH) {
-          void verifyPin(nextDigits.join(""));
-        }
-        return nextDigits;
-      });
+      const nextDigits = [...digitsRef.current, digit];
+      digitsRef.current = nextDigits;
+      setDigits(nextDigits);
+      if (nextDigits.length === PIN_LENGTH) {
+        void verifyPin(nextDigits.join(""));
+      }
     },
     [loading, verifyPin],
   );
@@ -89,7 +103,9 @@ export function AdminLoginForm() {
       return;
     }
     setError(null);
-    setDigits((prev) => prev.slice(0, -1));
+    const nextDigits = digitsRef.current.slice(0, -1);
+    digitsRef.current = nextDigits;
+    setDigits(nextDigits);
   }, [loading]);
 
   useEffect(() => {
