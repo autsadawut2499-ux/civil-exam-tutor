@@ -6,8 +6,13 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
 import { APP_DESKTOP_TOP_NAV } from "@/components/nav-config";
+import {
+  APPLICATIONS_CHANGED_EVENT,
+  getApplicationAlerts,
+} from "@/lib/applications-utils";
 import { readLocalPreferences } from "@/lib/learner-preferences";
 import { DEFAULT_MOCK_USER } from "@/lib/mock-user";
+import type { ExamApplication } from "@/types/application";
 import {
   NAVBAR_COPY,
   NAVBAR_LOCALE_CHANGED_EVENT,
@@ -71,6 +76,7 @@ export function AppShellTopBar() {
   const pathname = usePathname();
   const [locale, setLocale] = useState<NavbarLocale>("th");
   const [examHref, setExamHref] = useState("/exam");
+  const [alertCount, setAlertCount] = useState(0);
 
   useEffect(() => {
     setLocale(readNavbarLocale());
@@ -97,6 +103,31 @@ export function AppShellTopBar() {
     window.addEventListener("civil-exam-prefs-changed", syncExamHref);
     return () =>
       window.removeEventListener("civil-exam-prefs-changed", syncExamHref);
+  }, [pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function syncAlerts() {
+      try {
+        const res = await fetch("/api/applications", { cache: "no-store" });
+        if (!res.ok) {
+          return;
+        }
+        const data = (await res.json()) as { items?: ExamApplication[] };
+        if (cancelled || !Array.isArray(data.items)) {
+          return;
+        }
+        setAlertCount(getApplicationAlerts(data.items).length);
+      } catch {
+        /* ignore network errors in navbar badge */
+      }
+    }
+    syncAlerts();
+    window.addEventListener(APPLICATIONS_CHANGED_EVENT, syncAlerts);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(APPLICATIONS_CHANGED_EVENT, syncAlerts);
+    };
   }, [pathname]);
 
   function changeLocale(next: NavbarLocale) {
@@ -154,7 +185,15 @@ export function AppShellTopBar() {
                       active ? " is-active" : ""
                     }`}
                   >
-                    {label}
+                    <span>{label}</span>
+                    {item.navKey === "applications" && alertCount > 0 ? (
+                      <span
+                        className="app-shell-nav-badge"
+                        aria-label={`แจ้งเตือน ${alertCount} รายการ`}
+                      >
+                        {alertCount > 99 ? "99+" : alertCount}
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               );

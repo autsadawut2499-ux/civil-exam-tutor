@@ -35,6 +35,11 @@ export const APP_HAMBURGER_NAV = [
     hint: "เลือกหน่วยงานแล้วเริ่มสอบ",
   },
   {
+    href: "/applications",
+    label: "สถานะการสมัครสอบ",
+    hint: "ติดตามวันรับสมัคร วันสอบ และลิงก์เอกสาร",
+  },
+  {
     href: "/admin/login",
     label: "ปุ่มแอดมิน",
     hint: "เข้าสู่ระบบจัดการเนื้อหา",
@@ -49,6 +54,7 @@ export const APP_HAMBURGER_NAV = [
 export const APP_DESKTOP_TOP_NAV = [
   { href: "/", navKey: "home", kind: "link" },
   { href: "/exam", navKey: "exam", kind: "exam" },
+  { href: "/applications", navKey: "applications", kind: "link" },
   { href: "/advisor", navKey: "advisor", kind: "link" },
   { href: "/history", navKey: "history", kind: "link" },
   { href: "/media", navKey: "media", kind: "link" },

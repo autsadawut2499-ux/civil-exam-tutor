@@ -6,6 +6,7 @@ export const NAVBAR_LOCALE_CHANGED_EVENT = "civil-exam-navbar-locale-changed";
 export type NavbarNavKey =
   | "home"
   | "exam"
+  | "applications"
   | "advisor"
   | "history"
   | "media"
@@ -27,6 +28,7 @@ type NavbarCopy = {
     calculator: string;
     advisor: string;
     exam: string;
+    applications: string;
     generate: string;
     review: string;
     admin: string;
@@ -44,6 +46,7 @@ export const NAVBAR_COPY: Record<NavbarLocale, NavbarCopy> = {
     nav: {
       home: "หน้าแรก",
       exam: "ทำแบบทดสอบ",
+      applications: "สถานะการสมัครสอบ",
       advisor: "AI ที่ปรึกษา",
       history: "ประวัติการสอบ",
       media: "คลิปวิดีโอ",
@@ -58,6 +61,7 @@ export const NAVBAR_COPY: Record<NavbarLocale, NavbarCopy> = {
       calculator: "เครื่องคิดเลข",
       advisor: "AI ที่ปรึกษา",
       exam: "หน้าทำแบบทดสอบ",
+      applications: "สถานะการสมัครสอบ",
       generate: "สร้างข้อสอบ",
       review: "ทวนข้อผิด",
       admin: "หน้าแอดมิน",
@@ -73,6 +77,7 @@ export const NAVBAR_COPY: Record<NavbarLocale, NavbarCopy> = {
     nav: {
       home: "Home",
       exam: "Practice",
+      applications: "Applications",
       advisor: "AI Advisor",
       history: "History",
       media: "Videos",
@@ -87,6 +92,7 @@ export const NAVBAR_COPY: Record<NavbarLocale, NavbarCopy> = {
       calculator: "Calculator",
       advisor: "AI Advisor",
       exam: "Practice exam",
+      applications: "Exam applications",
       generate: "Generate exam",
       review: "Review wrong answers",
       admin: "Admin",
@@ -98,6 +104,7 @@ export const NAVBAR_COPY: Record<NavbarLocale, NavbarCopy> = {
 const NAV_LABEL_FALLBACK: Record<NavbarNavKey, { th: string; en: string }> = {
   home: { th: "หน้าแรก", en: "Home" },
   exam: { th: "ทำแบบทดสอบ", en: "Practice" },
+  applications: { th: "สถานะการสมัครสอบ", en: "Applications" },
   advisor: { th: "AI ที่ปรึกษา", en: "AI Advisor" },
   history: { th: "ประวัติการสอบ", en: "History" },
   media: { th: "คลิปวิดีโอ", en: "Videos" },
@@ -197,6 +204,9 @@ export function navbarSubtitleForPath(
   }
   if (pathname === "/exam" || pathname.startsWith("/exam/")) {
     return copy.exam;
+  }
+  if (pathname.startsWith("/applications")) {
+    return copy.applications;
   }
   if (pathname.startsWith("/generate")) {
     return copy.generate;

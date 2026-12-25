@@ -642,3 +642,35 @@ export const entitlements = pgTable("entitlements", {
   }),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
 });
+
+/** ติดตามสถานะการสมัครสอบ (17 ฟิลด์) */
+export const examApplications = pgTable("exam_applications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  agencyName: varchar("agency_name", { length: 255 }).notNull(),
+  position: varchar("position", { length: 255 }).notNull(),
+  documentUrl: text("document_url"),
+  announcementUrl: text("announcement_url"),
+  salary: varchar("salary", { length: 120 }),
+  openings: varchar("openings", { length: 120 }),
+  openDate: varchar("open_date", { length: 20 }),
+  closeDate: varchar("close_date", { length: 20 }),
+  applicationStatus: varchar("application_status", { length: 32 })
+    .default("not_applied")
+    .notNull(),
+  announcementListDate: varchar("announcement_list_date", { length: 64 }),
+  eligibleListUrl: text("eligible_list_url"),
+  writtenExamDate: varchar("written_exam_date", { length: 64 }),
+  interviewDate: varchar("interview_date", { length: 64 }),
+  examLocation: text("exam_location"),
+  examStatus: varchar("exam_status", { length: 32 })
+    .default("pending")
+    .notNull(),
+  examMapUrl: text("exam_map_url"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});

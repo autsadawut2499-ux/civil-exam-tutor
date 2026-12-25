@@ -11,7 +11,12 @@ import {
 } from "react";
 
 import { APP_HAMBURGER_NAV } from "@/components/nav-config";
+import {
+  APPLICATIONS_CHANGED_EVENT,
+  getApplicationAlerts,
+} from "@/lib/applications-utils";
 import { readLocalPreferences } from "@/lib/learner-preferences";
+import type { ExamApplication } from "@/types/application";
 import type { LearnerBootstrapResponse } from "@/types/learner";
 
 type MenuLink = {
@@ -53,6 +58,7 @@ export function MobileAppMenu() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [examHref, setExamHref] = useState<string | null>(null);
+  const [alertCount, setAlertCount] = useState(0);
   const panelId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -81,6 +87,31 @@ export function MobileAppMenu() {
       window.removeEventListener("civil-exam-prefs-changed", onPrefs);
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function syncAlerts() {
+      try {
+        const res = await fetch("/api/applications", { cache: "no-store" });
+        if (!res.ok) {
+          return;
+        }
+        const data = (await res.json()) as { items?: ExamApplication[] };
+        if (cancelled || !Array.isArray(data.items)) {
+          return;
+        }
+        setAlertCount(getApplicationAlerts(data.items).length);
+      } catch {
+        /* ignore */
+      }
+    }
+    syncAlerts();
+    window.addEventListener(APPLICATIONS_CHANGED_EVENT, syncAlerts);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(APPLICATIONS_CHANGED_EVENT, syncAlerts);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     setOpen(false);
@@ -168,6 +199,12 @@ export function MobileAppMenu() {
         onClick={() => setOpen((v) => !v)}
       >
         <HamburgerIcon open={open} />
+        {!open && alertCount > 0 ? (
+          <span
+            className="mobile-app-menu-dot"
+            aria-label={`แจ้งเตือน ${alertCount} รายการ`}
+          />
+        ) : null}
       </button>
 
       {open ? (
@@ -205,6 +242,11 @@ export function MobileAppMenu() {
                       >
                         <span className="mobile-app-menu-link-label">
                           {item.label}
+                          {item.href === "/applications" && alertCount > 0 ? (
+                            <span className="mobile-app-menu-badge">
+                              {alertCount > 99 ? "99+" : alertCount}
+                            </span>
+                          ) : null}
                         </span>
                         <span className="mobile-app-menu-link-hint">
                           {item.hint}

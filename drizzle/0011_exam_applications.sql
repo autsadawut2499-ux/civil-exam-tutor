@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS "exam_applications" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "agency_name" varchar(255) NOT NULL,
+  "position" varchar(255) NOT NULL,
+  "document_url" text,
+  "announcement_url" text,
+  "salary" varchar(120),
+  "openings" varchar(120),
+  "open_date" varchar(20),
+  "close_date" varchar(20),
+  "application_status" varchar(32) DEFAULT 'not_applied' NOT NULL,
+  "announcement_list_date" varchar(64),
+  "eligible_list_url" text,
+  "written_exam_date" varchar(64),
+  "interview_date" varchar(64),
+  "exam_location" text,
+  "exam_status" varchar(32) DEFAULT 'pending' NOT NULL,
+  "exam_map_url" text,
+  "notes" text,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
