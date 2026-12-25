@@ -11,6 +11,8 @@ import {
 } from "react";
 
 import { APP_HAMBURGER_NAV } from "@/components/nav-config";
+import { PwaInstallGuideModal } from "@/components/pwa/PwaInstallGuideModal";
+import { usePwaInstall } from "@/components/pwa/usePwaInstall";
 import {
   AUTH_STATE_CHANGED_EVENT,
   type PublicAuthUser,
@@ -64,6 +66,7 @@ export function MobileAppMenu() {
   const [examHref, setExamHref] = useState<string | null>(null);
   const [alertCount, setAlertCount] = useState(0);
   const [authUser, setAuthUser] = useState<PublicAuthUser | null>(null);
+  const pwa = usePwaInstall();
   const panelId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -300,11 +303,35 @@ export function MobileAppMenu() {
                     </li>
                   );
                 })}
+                {!pwa.isInstalled ? (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        void pwa.triggerInstall();
+                      }}
+                      className="mobile-app-menu-link w-full text-left"
+                    >
+                      <span className="mobile-app-menu-link-label text-blue-700">
+                        ติดตั้งแอปลงเครื่อง (PWA)
+                      </span>
+                      <span className="mobile-app-menu-link-hint">
+                        เพิ่มลงหน้าจอโฮมเพื่อเปิดใช้งานแบบแอปเต็มจอ
+                      </span>
+                    </button>
+                  </li>
+                ) : null}
               </ul>
             </nav>
           </div>
         </div>
       ) : null}
+      <PwaInstallGuideModal
+        open={pwa.guideOpen}
+        isIos={pwa.isIos}
+        onClose={() => pwa.setGuideOpen(false)}
+      />
     </div>
   );
 }

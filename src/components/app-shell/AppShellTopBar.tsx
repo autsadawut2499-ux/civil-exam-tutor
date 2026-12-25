@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { APP_DESKTOP_TOP_NAV } from "@/components/nav-config";
+import { PwaInstallGuideModal } from "@/components/pwa/PwaInstallGuideModal";
+import { usePwaInstall } from "@/components/pwa/usePwaInstall";
 import {
   AUTH_STATE_CHANGED_EVENT,
   type PublicAuthUser,
@@ -84,6 +86,7 @@ export function AppShellTopBar() {
   const [authUser, setAuthUser] = useState<PublicAuthUser | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLLIElement>(null);
+  const pwa = usePwaInstall();
 
   useEffect(() => {
     if (!moreOpen) {
@@ -317,6 +320,42 @@ export function AppShellTopBar() {
                         </Link>
                       );
                     })}
+                    {!pwa.isInstalled ? (
+                      <>
+                        <div className="my-1 border-t border-slate-100" role="separator" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreOpen(false);
+                            void pwa.triggerInstall();
+                          }}
+                          className="app-shell-more-item flex w-full items-center gap-2 text-left text-blue-700"
+                        >
+                          <svg
+                            width="15"
+                            height="15"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            aria-hidden
+                            className="shrink-0"
+                          >
+                            <path
+                              d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>
+                            {locale === "en"
+                              ? "Install App (PWA)"
+                              : "ติดตั้งแอปลงเครื่อง (PWA)"}
+                          </span>
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 ) : null}
               </li>
@@ -382,6 +421,11 @@ export function AppShellTopBar() {
           )}
         </div>
       </div>
+      <PwaInstallGuideModal
+        open={pwa.guideOpen}
+        isIos={pwa.isIos}
+        onClose={() => pwa.setGuideOpen(false)}
+      />
     </header>
   );
 }

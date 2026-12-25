@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "ติวข้อสอบนายช่างโยธา",
-    short_name: "โยธาติว",
+    name: "ศูนย์รวมข้อสอบนายช่างโยธา",
+    short_name: "ข้อสอบโยธา",
     description:
       "ติวข้อสอบนายช่างโยธาแยกตามกรม ส่งครบก่อนเฉลย บันทึกประวัติและข้อผิด",
     start_url: "/",
