@@ -5574,8 +5574,7 @@ html[data-viewport="desktop"] .app-shell-topbar-nav-list {
   border: none;
   border-radius: 0;
   background: transparent;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: visible;
 }
 
 html[data-viewport="desktop"] .app-shell-topbar-nav-list::-webkit-scrollbar {
