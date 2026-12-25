@@ -651,6 +651,7 @@ export const civilUserProfiles = pgTable(
     displayName: varchar("display_name", { length: 120 }).notNull(),
     phone: varchar("phone", { length: 10 }).notNull(),
     pinHash: varchar("pin_hash", { length: 255 }).notNull(),
+    role: varchar("role", { length: 32 }).notNull().default("user"),
     address: text("address"),
     photoDataUrl: text("photo_data_url"),
     sessionId: varchar("session_id", { length: 64 }).notNull(),

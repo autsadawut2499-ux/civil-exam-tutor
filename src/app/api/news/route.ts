@@ -1,7 +1,4 @@
-import {
-  readAdminTokenFromRequest,
-  verifyAdminToken,
-} from "@/lib/admin-auth";
+import { isRequestAdmin } from "@/lib/admin-access";
 import { jsonError, jsonOk } from "@/lib/http";
 import { readUserAuthFromRequest } from "@/lib/user-auth";
 import {
@@ -18,8 +15,10 @@ export async function GET(request: Request) {
       Number.isFinite(limitParam) && limitParam > 0
         ? Math.min(50, Math.floor(limitParam))
         : undefined;
-    const isAdmin = verifyAdminToken(readAdminTokenFromRequest(request));
-    const items = await listNewsPosts(limit);
+    const [isAdmin, items] = await Promise.all([
+      isRequestAdmin(request),
+      listNewsPosts(limit),
+    ]);
     return jsonOk(
       { items, isAdmin },
       { headers: { "Cache-Control": "no-store" } },
@@ -33,8 +32,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const adminToken = readAdminTokenFromRequest(request);
-    if (!verifyAdminToken(adminToken)) {
+    if (!(await isRequestAdmin(request))) {
       return jsonError(
         "จำกัดสิทธิ์เฉพาะแอดมิน กรุณาเข้าสู่ระบบแอดมินก่อนเพิ่มประกาศข่าว",
         401,

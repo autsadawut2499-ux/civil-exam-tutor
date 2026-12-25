@@ -57,6 +57,10 @@ async function ensureCivilUserProfilesTable() {
     CREATE UNIQUE INDEX IF NOT EXISTS "civil_user_profiles_session_id_unique"
       ON "civil_user_profiles" ("session_id")
   `);
+  await db.execute(sql`
+    ALTER TABLE "civil_user_profiles"
+      ADD COLUMN IF NOT EXISTS "role" varchar(32) DEFAULT 'user' NOT NULL
+  `);
   profilesTableEnsured = true;
 }
 

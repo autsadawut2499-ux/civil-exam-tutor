@@ -5,7 +5,7 @@ import {
   createTutorialVideosBatch,
   listAllVideosAdmin,
 } from "@/modules/videos/service";
-import { readAdminTokenFromRequest, verifyAdminToken } from "@/lib/admin-auth";
+import { isRequestAdmin } from "@/lib/admin-access";
 import { jsonError, jsonOk } from "@/lib/http";
 
 const singleSchema = z.object({
@@ -29,16 +29,15 @@ const batchSchema = z.object({
     .max(40),
 });
 
-function assertAdmin(request: Request) {
-  const token = readAdminTokenFromRequest(request);
-  if (!verifyAdminToken(token)) {
+async function assertAdmin(request: Request) {
+  if (!(await isRequestAdmin(request))) {
     return jsonError("Unauthorized", 401);
   }
   return null;
 }
 
 export async function GET(request: Request) {
-  const denied = assertAdmin(request);
+  const denied = await assertAdmin(request);
   if (denied) {
     return denied;
   }
@@ -61,7 +60,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const denied = assertAdmin(request);
+  const denied = await assertAdmin(request);
   if (denied) {
     return denied;
   }

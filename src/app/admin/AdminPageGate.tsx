@@ -4,13 +4,12 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 
 import { AdminVideosPanel } from "@/components/admin/AdminVideosPanel";
-import { ADMIN_COOKIE, verifyAdminToken } from "@/lib/admin-auth";
+import { isServerCookiesAdmin } from "@/lib/admin-access";
 
 export async function AdminPageGate() {
   await connection();
   const jar = await cookies();
-  const token = jar.get(ADMIN_COOKIE)?.value;
-  if (!verifyAdminToken(token)) {
+  if (!(await isServerCookiesAdmin(jar))) {
     redirect("/admin/login?next=/admin");
   }
   return (

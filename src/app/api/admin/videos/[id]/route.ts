@@ -4,21 +4,20 @@ import {
   deleteTutorialVideo,
   setTutorialVideoPublished,
 } from "@/modules/videos/service";
-import { readAdminTokenFromRequest, verifyAdminToken } from "@/lib/admin-auth";
+import { isRequestAdmin } from "@/lib/admin-access";
 import { jsonError, jsonOk } from "@/lib/http";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-function assertAdmin(request: Request) {
-  const token = readAdminTokenFromRequest(request);
-  if (!verifyAdminToken(token)) {
+async function assertAdmin(request: Request) {
+  if (!(await isRequestAdmin(request))) {
     return jsonError("Unauthorized", 401);
   }
   return null;
 }
 
 export async function DELETE(request: Request, context: Ctx) {
-  const denied = assertAdmin(request);
+  const denied = await assertAdmin(request);
   if (denied) {
     return denied;
   }
@@ -32,7 +31,7 @@ const patchSchema = z.object({
 });
 
 export async function PATCH(request: Request, context: Ctx) {
-  const denied = assertAdmin(request);
+  const denied = await assertAdmin(request);
   if (denied) {
     return denied;
   }
