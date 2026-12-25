@@ -16,6 +16,7 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "any",
     lang: "th",
     categories: ["education"],
+    prefer_related_applications: false,
     icons: [
       {
         src: "/icons/icon-192.png",

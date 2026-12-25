@@ -327,8 +327,8 @@ export function AppShellTopBar() {
                           type="button"
                           role="menuitem"
                           onClick={() => {
-                            setMoreOpen(false);
                             void pwa.triggerInstall();
+                            setMoreOpen(false);
                           }}
                           className="app-shell-more-item flex w-full items-center gap-2 text-left text-blue-700"
                         >
@@ -424,6 +424,7 @@ export function AppShellTopBar() {
       <PwaInstallGuideModal
         open={pwa.guideOpen}
         isIos={pwa.isIos}
+        isInAppBrowser={pwa.isInAppBrowser}
         onClose={() => pwa.setGuideOpen(false)}
       />
     </header>

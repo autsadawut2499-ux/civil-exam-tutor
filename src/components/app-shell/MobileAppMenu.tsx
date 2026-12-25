@@ -308,8 +308,8 @@ export function MobileAppMenu() {
                     <button
                       type="button"
                       onClick={() => {
-                        setOpen(false);
                         void pwa.triggerInstall();
+                        setOpen(false);
                       }}
                       className="mobile-app-menu-link w-full text-left"
                     >
@@ -330,6 +330,7 @@ export function MobileAppMenu() {
       <PwaInstallGuideModal
         open={pwa.guideOpen}
         isIos={pwa.isIos}
+        isInAppBrowser={pwa.isInAppBrowser}
         onClose={() => pwa.setGuideOpen(false)}
       />
     </div>

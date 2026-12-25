@@ -38,6 +38,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
   applicationName: SITE_NAME,
+  manifest: "/manifest.webmanifest",
   title: {
     default: SITE_NAME,
     template: `%s · ${SITE_NAME}`,
@@ -123,7 +124,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var d=window.matchMedia('(min-width:768px)').matches?'desktop':'mobile';document.documentElement.dataset.viewport=d;}catch(e){}})();",
+              "(function(){try{var d=window.matchMedia('(min-width:768px)').matches?'desktop':'mobile';document.documentElement.dataset.viewport=d;}catch(e){}window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__pwaDeferredPrompt=e;window.dispatchEvent(new Event('pwa-prompt-ready'));});window.addEventListener('appinstalled',function(){window.__pwaDeferredPrompt=null;window.dispatchEvent(new Event('pwa-installed'));});})();",
           }}
         />
         <JsonLd
