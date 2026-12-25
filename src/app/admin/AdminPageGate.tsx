@@ -22,6 +22,12 @@ export async function AdminPageGate() {
           จัดการข่าวสารและประกาศสอบ
         </Link>
         <Link
+          href="/admin/agencies"
+          className="rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-blue-300 hover:text-blue-700"
+        >
+          จัดการการ์ดหน่วยงาน
+        </Link>
+        <Link
           href="/admin"
           className="rounded-full bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white"
         >

@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { HOME_AGENCY_OPTIONS } from "@/components/home/agency-home-options";
 import { isValidExternalUrlOrEmpty } from "@/lib/applications-utils";
+import type { CustomAgency } from "@/types/custom-agency";
 import type {
   NewsCategory,
   NewsPost,
@@ -90,7 +91,38 @@ export function NewsFormModal({
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [customAgencies, setCustomAgencies] = useState<CustomAgency[]>([]);
   const agencyNameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    let active = true;
+    fetch("/api/custom-agencies", { cache: "no-store" })
+      .then((res) => res.json() as Promise<{ items?: CustomAgency[] }>)
+      .then((data) => {
+        if (active && Array.isArray(data.items)) {
+          setCustomAgencies(data.items);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const allAgencyChoices = useMemo(() => {
+    const customList = customAgencies.map((c) => ({
+      slug: c.slug,
+      title: c.title,
+    }));
+    const builtInList = HOME_AGENCY_OPTIONS.map((a) => ({
+      slug: a.slug,
+      title: a.title,
+    }));
+    return [...customList, ...builtInList];
+  }, [customAgencies]);
 
   if (!open) {
     return null;
@@ -239,7 +271,7 @@ export function NewsFormModal({
                 onChange={(e) => {
                   const slug = e.target.value;
                   if (slug === CUSTOM_AGENCY_VALUE) {
-                    const wasFromList = HOME_AGENCY_OPTIONS.some(
+                    const wasFromList = allAgencyChoices.some(
                       (a) => a.title === form.agencyName,
                     );
                     setForm((p) => ({
@@ -252,7 +284,7 @@ export function NewsFormModal({
                     });
                     return;
                   }
-                  const found = HOME_AGENCY_OPTIONS.find((a) => a.slug === slug);
+                  const found = allAgencyChoices.find((a) => a.slug === slug);
                   setForm((p) => ({
                     ...p,
                     agencySlug: slug,
@@ -262,12 +294,12 @@ export function NewsFormModal({
                 className={INPUT_CLASS}
               >
                 <option value="">— เลือกหน่วยงาน —</option>
-                {HOME_AGENCY_OPTIONS.map((agency) => (
+                {allAgencyChoices.map((agency) => (
                   <option key={agency.slug} value={agency.slug}>
                     {agency.title}
                   </option>
                 ))}
-                <option value={CUSTOM_AGENCY_VALUE}>อื่นๆ (กรอกเอง)</option>
+                <option value={CUSTOM_AGENCY_VALUE}>กรมอื่นๆ / เพิ่มเอง</option>
               </select>
             </div>
 

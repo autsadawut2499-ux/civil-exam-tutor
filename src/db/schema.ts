@@ -731,3 +731,26 @@ export const civilNewsPosts = pgTable("civil_news_posts", {
     .defaultNow()
     .notNull(),
 });
+
+/**
+ * การ์ดหน่วยงานที่แอดมินสร้างเอง — แยกตารางชัดเจนไม่ชนตาราง `agencies` เดิม
+ */
+export const civilCustomAgencies = pgTable(
+  "civil_custom_agencies",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    slug: varchar("slug", { length: 96 }).notNull(),
+    title: varchar("title", { length: 255 }).notNull(),
+    imageDataUrl: text("image_data_url"),
+    examTopics: text("exam_topics").notNull(),
+    accent: varchar("accent", { length: 24 }).default("#1d4ed8").notNull(),
+    isPublished: boolean("is_published").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [uniqueIndex("civil_custom_agencies_slug_unique").on(table.slug)],
+);

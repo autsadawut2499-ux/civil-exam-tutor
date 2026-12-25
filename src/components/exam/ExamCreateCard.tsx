@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ExamZoneTopNav } from "@/components/exam/ExamZoneTopNav";
 import { HOME_AGENCY_OPTIONS } from "@/components/home/agency-home-options";
 import { sessionHeaders } from "@/lib/client-session";
+import type { CustomAgency } from "@/types/custom-agency";
 import {
   readLocalPreferences,
   writeLocalPreferences,
@@ -91,9 +92,28 @@ export function ExamCreateCard() {
     targetCount: DEFAULT_QUESTION_COUNT,
   });
 
+  const [customAgencies, setCustomAgencies] = useState<CustomAgency[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/custom-agencies", { cache: "no-store" })
+      .then((res) => res.json() as Promise<{ items?: CustomAgency[] }>)
+      .then((data) => {
+        if (active && Array.isArray(data.items)) {
+          setCustomAgencies(data.items);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const selectedAgency = useMemo(
-    () => HOME_AGENCY_OPTIONS.find((a) => a.slug === agencySlug),
-    [agencySlug],
+    () =>
+      HOME_AGENCY_OPTIONS.find((a) => a.slug === agencySlug) ??
+      customAgencies.find((a) => a.slug === agencySlug),
+    [agencySlug, customAgencies],
   );
   const displayAgencyTitle =
     agencyTitle || selectedAgency?.title || agencySlug || "—";

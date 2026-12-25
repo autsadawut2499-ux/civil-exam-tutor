@@ -10,6 +10,10 @@ import {
 } from "@/db/schema";
 import type * as schema from "@/db/schema";
 
+import {
+  getCustomAgencyBySlug,
+  syncCustomAgencyToCoreAgenciesTable,
+} from "@/modules/custom-agencies/service";
 import { syncExamSyllabusForRevision } from "@/modules/exam-syllabus/store";
 
 import { upsertAgencyGuidelineSchema } from "./schemas";
@@ -25,10 +29,17 @@ export async function getAgencyBySlugOrThrow(db: GuidelinesDb, slug: string) {
     .from(agencies)
     .where(eq(agencies.slug, slug))
     .limit(1);
-  if (!row) {
-    throw new Error(`ไม่พบกรม slug: ${slug}`);
+  if (row) {
+    return row;
   }
-  return row;
+  const custom = await getCustomAgencyBySlug(slug).catch(() => null);
+  if (custom) {
+    const synced = await syncCustomAgencyToCoreAgenciesTable(custom);
+    if (synced) {
+      return synced;
+    }
+  }
+  throw new Error(`ไม่พบกรม slug: ${slug}`);
 }
 
 async function packRevision(

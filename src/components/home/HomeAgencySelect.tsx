@@ -6,16 +6,22 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AgencySealIcon } from "@/components/home/AgencySealIcon";
-import {
-  HOME_AGENCY_OPTIONS,
-  type HomeAgencyOption,
-} from "@/components/home/agency-home-options";
+import { HOME_AGENCY_OPTIONS } from "@/components/home/agency-home-options";
 import { NewsCard } from "@/components/news/NewsCard";
 import { NewsFormModal } from "@/components/news/NewsFormModal";
 import { formatThaiBuddhistDate } from "@/lib/applications-utils";
 import { writeLocalPreferences } from "@/lib/learner-preferences";
 import { resolveNewsStatus } from "@/lib/news-utils";
+import type { CustomAgency } from "@/types/custom-agency";
 import type { NewsPost, NewsPostInput } from "@/types/news";
+
+type DisplayAgencyCard = {
+  id: string;
+  slug: string;
+  title: string;
+  accent: string;
+  customImageUrl?: string | null;
+};
 
 type HomeFilterKey =
   | "all"
@@ -60,7 +66,10 @@ const POPULAR_SLUGS = new Set([
 const DPD_GROUP_SLUGS = new Set(["dpd", "doh", "drr", "rid"]);
 const LOCAL_GROUP_SLUGS = new Set(["dola", "bma"]);
 
-function findMatchingAgencySlug(post: NewsPost): string | null {
+function findMatchingAgencySlug(
+  post: NewsPost,
+  allAgencies: DisplayAgencyCard[],
+): string | null {
   if (post.agencySlug) {
     return post.agencySlug;
   }
@@ -68,7 +77,7 @@ function findMatchingAgencySlug(post: NewsPost): string | null {
   if (!name) {
     return null;
   }
-  const matched = HOME_AGENCY_OPTIONS.find(
+  const matched = allAgencies.find(
     (opt) =>
       name === opt.title.toLowerCase() ||
       name.includes(opt.title.toLowerCase()) ||
@@ -85,6 +94,7 @@ export function HomeAgencySelect() {
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<HomeFilterKey>("all");
   const [newsItems, setNewsItems] = useState<NewsPost[]>([]);
+  const [customAgencies, setCustomAgencies] = useState<CustomAgency[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
   const [newsLoading, setNewsLoading] = useState(true);
@@ -139,13 +149,46 @@ export function HomeAgencySelect() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/custom-agencies", { cache: "no-store" })
+      .then((res) => res.json() as Promise<{ items?: CustomAgency[] }>)
+      .then((data) => {
+        if (active && Array.isArray(data.items)) {
+          setCustomAgencies(data.items);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const allAgencyCards = useMemo<DisplayAgencyCard[]>(() => {
+    const builtIn: DisplayAgencyCard[] = HOME_AGENCY_OPTIONS.map((opt) => ({
+      id: opt.id,
+      slug: opt.slug,
+      title: opt.title,
+      accent: opt.accent,
+      customImageUrl: null,
+    }));
+    const custom: DisplayAgencyCard[] = customAgencies.map((c) => ({
+      id: `custom:${c.id}`,
+      slug: c.slug,
+      title: c.title,
+      accent: c.accent || "#1d4ed8",
+      customImageUrl: c.imageDataUrl,
+    }));
+    return [...custom, ...builtIn];
+  }, [customAgencies]);
+
   /** เชื่อมประกาศ "เปิดรับสมัคร" ที่ยังไม่หมดเขตจากกระดานข่าวสารกับแต่ละหน่วยงาน */
   const { openAgencyMap, scheduleAgencyMap } = useMemo(() => {
     const openMap = new Map<string, AgencyOpenMeta>();
     const schedMap = new Map<string, AgencyScheduleMeta>();
 
     for (const post of newsItems) {
-      const slug = findMatchingAgencySlug(post);
+      const slug = findMatchingAgencySlug(post, allAgencyCards);
       if (!slug) {
         continue;
       }
@@ -185,7 +228,7 @@ export function HomeAgencySelect() {
     }
 
     return { openAgencyMap: openMap, scheduleAgencyMap: schedMap };
-  }, [newsItems, now]);
+  }, [newsItems, now, allAgencyCards]);
 
   const filteredNews = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -205,7 +248,7 @@ export function HomeAgencySelect() {
 
   const filteredAgencies = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matched = HOME_AGENCY_OPTIONS.filter((agency) => {
+    const matched = allAgencyCards.filter((agency) => {
       if (
         q &&
         !agency.title.toLowerCase().includes(q) &&
@@ -247,7 +290,7 @@ export function HomeAgencySelect() {
       }
       return 0;
     });
-  }, [query, activeFilter, openAgencyMap]);
+  }, [query, activeFilter, openAgencyMap, allAgencyCards]);
 
   async function handleCreateNews(payload: NewsPostInput) {
     const res = await fetch("/api/news", {
@@ -518,7 +561,7 @@ function AgencyCard({
   openMeta,
   scheduleMeta,
 }: {
-  option: HomeAgencyOption;
+  option: DisplayAgencyCard;
   isPopular: boolean;
   openMeta: AgencyOpenMeta | null;
   scheduleMeta: AgencyScheduleMeta | null;
@@ -552,7 +595,20 @@ function AgencyCard({
     >
       <div className="flex items-start gap-3">
         <div className="shrink-0">
-          <AgencySealIcon optionId={option.id} accent={option.accent} />
+          {option.customImageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={option.customImageUrl}
+              alt={option.title}
+              className="h-12 w-12 rounded-full border border-slate-200 bg-white object-cover"
+            />
+          ) : option.id.startsWith("custom:") ? (
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-sm font-extrabold text-blue-700">
+              {option.title.slice(0, 2)}
+            </div>
+          ) : (
+            <AgencySealIcon optionId={option.id} accent={option.accent} />
+          )}
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="line-clamp-2 text-[14.5px] font-extrabold leading-snug text-slate-900">

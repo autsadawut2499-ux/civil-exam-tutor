@@ -1,6 +1,10 @@
 import "server-only";
 
 import { getDb } from "@/db";
+import {
+  getCustomAgencyBySlug,
+  parseCustomAgencyTopics,
+} from "@/modules/custom-agencies/service";
 import { getAgencySyllabusFromDb } from "@/modules/exam-syllabus/service";
 import {
   OAG_AI_SYSTEM_PROMPT,
@@ -33,6 +37,38 @@ export async function loadAgencyExamGenerationContext(
   agencySlug: string,
   filter?: AgencyGenerationFilter,
 ): Promise<AgencyExamGenerationContext> {
+  const retryIds = (filter?.retryTopics ?? [])
+    .map((t) => (typeof t === "number" ? t : Number.parseInt(t, 10)))
+    .filter((n) => Number.isFinite(n));
+
+  const customAgency = await getCustomAgencyBySlug(agencySlug).catch(
+    () => null,
+  );
+  if (customAgency) {
+    const allItems = parseCustomAgencyTopics(customAgency.examTopics);
+    const allowedIds =
+      retryIds.length > 0
+        ? new Set(retryIds)
+        : filter?.syllabusItemIds?.length
+          ? new Set(filter.syllabusItemIds)
+          : null;
+    const filteredItems = allowedIds
+      ? allItems.filter((item) => allowedIds.has(item.syllabus_item_id))
+      : allItems;
+    return {
+      departmentCode: customAgency.slug,
+      departmentName: customAgency.title,
+      syllabusItems: filteredItems.length > 0 ? filteredItems : allItems,
+      aiSystemPrompt: [
+        `คุณคือผู้เชี่ยวชาญการออกข้อสอบข้าราชการตำแหน่ง "นายช่างโยธาปฏิบัติงาน" สำหรับ ${customAgency.title}`,
+        `จงออกข้อสอบปรนัย 4 ตัวเลือก พร้อมเฉลยละเอียดและอ้างอิงหลักวิชาการ/กฎหมายที่เกี่ยวข้อง โดยยึดแนวข้อสอบและหัวข้อสอบต่อไปนี้เป็นหลัก:`,
+        customAgency.examTopics,
+      ].join("\n\n"),
+      guidelineRevisionId: customAgency.id,
+      guidelineRevisionNo: 1,
+    };
+  }
+
   const status = await getAgencyExamGuidelineStatus(agencySlug);
   const published = status.published;
   if (!published) {
@@ -40,10 +76,6 @@ export async function loadAgencyExamGenerationContext(
       `กรม ${status.agency.title} (${agencySlug}) ยังไม่มีแนวทางสถานะ published — ป้อนแนวทางก่อนสร้างข้อสอบ`,
     );
   }
-
-  const retryIds = (filter?.retryTopics ?? [])
-    .map((t) => (typeof t === "number" ? t : Number.parseInt(t, 10)))
-    .filter((n) => Number.isFinite(n));
 
   // เฉพาะสำนักงานอัยการสูงสุด (oag): ยึดหลักสูตร 12 หัวข้อ (กลุ่มราชการ/กฎหมาย 1-5, กลุ่มงานช่าง 6-12)
   if (agencySlug === "oag") {

@@ -1,3 +1,7 @@
+import {
+  getCustomAgencyBySlug,
+  parseCustomAgencyTopics,
+} from "@/modules/custom-agencies/service";
 import { getAgencySyllabusFromDb } from "@/modules/exam-syllabus/service";
 import { OAG_SYLLABUS_ITEMS } from "@/modules/generation/oag-curriculum";
 import { jsonError, jsonOk } from "@/lib/http";
@@ -16,6 +20,31 @@ export async function GET(request: Request, context: RouteContext) {
           .map((s) => Number.parseInt(s.trim(), 10))
           .filter((n) => Number.isFinite(n))
       : undefined;
+
+    const customAgency = await getCustomAgencyBySlug(slug).catch(() => null);
+    if (customAgency) {
+      const allItems = parseCustomAgencyTopics(customAgency.examTopics);
+      const filteredItems =
+        syllabusItemIds && syllabusItemIds.length > 0
+          ? allItems.filter((it) =>
+              syllabusItemIds.includes(it.syllabus_item_id),
+            )
+          : allItems;
+      return jsonOk({
+        agency: {
+          id: customAgency.id,
+          slug: customAgency.slug,
+          title: customAgency.title,
+        },
+        revision: {
+          id: customAgency.id,
+          revisionNo: 1,
+          title: `แนวข้อสอบ ${customAgency.title}`,
+        },
+        items: filteredItems,
+        rawCount: allItems.length,
+      });
+    }
 
     const data = await getAgencySyllabusFromDb(slug, {
       categories: categories.length > 0 ? categories : undefined,
