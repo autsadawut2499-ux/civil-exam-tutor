@@ -50,13 +50,20 @@ export async function PATCH(request: Request) {
     const body = (await request.json().catch(() => null)) as {
       displayName?: string;
       address?: string | null;
+      photoDataUrl?: string | null;
     } | null;
-    if (!body || typeof body.displayName !== "string") {
+    if (
+      !body ||
+      (body.displayName === undefined &&
+        body.address === undefined &&
+        body.photoDataUrl === undefined)
+    ) {
       return jsonError("ข้อมูลไม่ถูกต้อง", 400);
     }
     const user = await updateAuthenticatedProfile(auth, {
       displayName: body.displayName,
-      address: body.address ?? null,
+      address: body.address,
+      photoDataUrl: body.photoDataUrl,
     });
     if (!user) {
       return jsonError("ไม่พบบัญชีโปรไฟล์", 404);

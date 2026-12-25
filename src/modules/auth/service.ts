@@ -131,12 +131,34 @@ function toPublicLegacyUser(row: LegacyUserRow): PublicAuthUser {
   };
 }
 
+const SAFE_IMAGE_DATA_URL_RE =
+  /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_PHOTO_DATA_URL_CHARS = 450_000;
+
+function sanitizePhotoDataUrl(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.length > MAX_PHOTO_DATA_URL_CHARS) {
+    throw new AuthError(400, "ไฟล์รูปภาพมีขนาดใหญ่เกินไป กรุณาเลือกรูปที่เล็กลง");
+  }
+  if (!SAFE_IMAGE_DATA_URL_RE.test(trimmed)) {
+    throw new AuthError(400, "รองรับเฉพาะไฟล์รูปภาพ JPG, PNG หรือ WebP เท่านั้น");
+  }
+  return trimmed;
+}
+
 export async function registerUserProfile(input: {
   displayName: string;
   phone: string;
   pin: string;
   confirmPin: string;
   address?: string | null;
+  photoDataUrl?: string | null;
 }): Promise<{
   user: PublicAuthUser;
   sessionId: string;
@@ -149,6 +171,7 @@ export async function registerUserProfile(input: {
   const pin = normalizePin6(input.pin);
   const confirmPin = normalizePin6(input.confirmPin);
   const address = input.address?.trim() ? input.address.trim().slice(0, 500) : null;
+  const photoDataUrl = sanitizePhotoDataUrl(input.photoDataUrl);
 
   if (!displayName) {
     throw new AuthError(400, "กรุณากรอกชื่อโปรไฟล์");
@@ -202,6 +225,7 @@ export async function registerUserProfile(input: {
       phone,
       pinHash,
       address,
+      photoDataUrl,
       sessionId: canonicalSessionId,
     })
     .returning();
@@ -403,40 +427,57 @@ export async function getAuthenticatedProfile(
 
 export async function updateAuthenticatedProfile(
   payload: UserAuthPayload,
-  input: { displayName: string; address?: string | null },
+  input: {
+    displayName?: string;
+    address?: string | null;
+    photoDataUrl?: string | null;
+  },
 ): Promise<PublicAuthUser | null> {
   await ensureCivilUserProfilesTable();
-  const displayName = input.displayName.trim();
-  if (!displayName) {
-    throw new AuthError(400, "กรุณากรอกชื่อโปรไฟล์");
-  }
-  if (displayName.length > 120) {
-    throw new AuthError(400, "ชื่อโปรไฟล์ต้องไม่เกิน 120 ตัวอักษร");
-  }
   const db = getDb();
 
+  let displayName: string | undefined;
+  if (input.displayName !== undefined) {
+    const trimmed = input.displayName.trim();
+    if (!trimmed) {
+      throw new AuthError(400, "กรุณากรอกชื่อโปรไฟล์");
+    }
+    if (trimmed.length > 120) {
+      throw new AuthError(400, "ชื่อโปรไฟล์ต้องไม่เกิน 120 ตัวอักษร");
+    }
+    displayName = trimmed;
+  }
+
   if (payload.source === "legacy_users" && (await hasLegacyPinUsersTable())) {
-    await db.execute(sql`
-      UPDATE "users"
-      SET display_name = ${displayName},
-          updated_at = ${new Date()}
-      WHERE id = ${payload.userId}
-    `);
+    if (displayName !== undefined) {
+      await db.execute(sql`
+        UPDATE "users"
+        SET display_name = ${displayName},
+            updated_at = ${new Date()}
+        WHERE id = ${payload.userId}
+      `);
+    }
     return getAuthenticatedProfile(payload);
   }
 
   const updateValues: {
-    displayName: string;
+    displayName?: string;
     address?: string | null;
+    photoDataUrl?: string | null;
     updatedAt: Date;
   } = {
-    displayName,
     updatedAt: new Date(),
   };
+  if (displayName !== undefined) {
+    updateValues.displayName = displayName;
+  }
   if (input.address !== undefined) {
     updateValues.address = input.address?.trim()
       ? input.address.trim().slice(0, 500)
       : null;
+  }
+  if (input.photoDataUrl !== undefined) {
+    updateValues.photoDataUrl = sanitizePhotoDataUrl(input.photoDataUrl);
   }
 
   const [updated] = await db

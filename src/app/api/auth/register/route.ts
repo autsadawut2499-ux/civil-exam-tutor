@@ -10,6 +10,7 @@ export async function POST(request: Request) {
       pin?: string;
       confirmPin?: string;
       address?: string | null;
+      photoDataUrl?: string | null;
     } | null;
 
     if (!body) {
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
       pin: body.pin ?? "",
       confirmPin: body.confirmPin ?? "",
       address: body.address ?? null,
+      photoDataUrl: body.photoDataUrl ?? null,
     });
 
     const token = issueUserAuthToken({

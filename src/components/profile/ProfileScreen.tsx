@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { useSearchParams } from "next/navigation";
 
 import {
@@ -15,6 +21,63 @@ type AuthTab = "login" | "register";
 
 const INPUT_CLASS =
   "w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20";
+
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
+const MAX_INPUT_IMAGE_BYTES = 5 * 1024 * 1024;
+const AVATAR_SIZE_PX = 256;
+
+function resizeProfileImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      reject(new Error("รองรับเฉพาะไฟล์รูปภาพ JPG, PNG หรือ WebP เท่านั้น"));
+      return;
+    }
+    if (file.size > MAX_INPUT_IMAGE_BYTES) {
+      reject(new Error("ไฟล์รูปภาพต้องมีขนาดไม่เกิน 5 MB"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("ไม่สามารถอ่านไฟล์รูปภาพได้"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("ไฟล์รูปภาพไม่ถูกต้อง"));
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = AVATAR_SIZE_PX;
+        canvas.height = AVATAR_SIZE_PX;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("เบราว์เซอร์ไม่รองรับการประมวลผลรูปภาพ"));
+          return;
+        }
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
+        ctx.drawImage(
+          img,
+          sx,
+          sy,
+          side,
+          side,
+          0,
+          0,
+          AVATAR_SIZE_PX,
+          AVATAR_SIZE_PX,
+        );
+        resolve(canvas.toDataURL("image/jpeg", 0.84));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export function ProfileScreen() {
   const searchParams = useSearchParams();
@@ -35,6 +98,7 @@ export function ProfileScreen() {
   const [regPin, setRegPin] = useState("");
   const [regConfirmPin, setRegConfirmPin] = useState("");
   const [regAddress, setRegAddress] = useState("");
+  const [regPhotoDataUrl, setRegPhotoDataUrl] = useState<string | null>(null);
 
   // Edit profile state
   const [editName, setEditName] = useState("");
@@ -42,8 +106,11 @@ export function ProfileScreen() {
   const [editing, setEditing] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const regPhotoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -147,6 +214,7 @@ export function ProfileScreen() {
           pin: regPin,
           confirmPin: regConfirmPin,
           address: regAddress,
+          photoDataUrl: regPhotoDataUrl,
         }),
       });
       const data = (await res.json()) as {
@@ -161,6 +229,7 @@ export function ProfileScreen() {
       setEditAddress(data.user.address ?? "");
       setRegPin("");
       setRegConfirmPin("");
+      setRegPhotoDataUrl(null);
       setNotice("บันทึกโปรไฟล์ลง Neon และเข้าสู่ระบบเรียบร้อยแล้ว");
       notifyAuthChanged();
       notifyApplicationsChanged();
@@ -168,6 +237,89 @@ export function ProfileScreen() {
       setError(err instanceof Error ? err.message : "สร้างโปรไฟล์ไม่สำเร็จ");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleLoggedInPhotoChange(
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setUploadingPhoto(true);
+    try {
+      const photoDataUrl = await resizeProfileImageToDataUrl(file);
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photoDataUrl }),
+      });
+      const data = (await res.json()) as {
+        user?: PublicAuthUser;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        throw new Error(data.error || "อัปโหลดรูปโปรไฟล์ไม่สำเร็จ");
+      }
+      setUser(data.user);
+      setNotice("บันทึกรูปโปรไฟล์ใหม่เรียบร้อยแล้ว");
+      notifyAuthChanged();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "อัปโหลดรูปโปรไฟล์ไม่สำเร็จ",
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  async function handleRemovePhoto() {
+    setError(null);
+    setNotice(null);
+    setUploadingPhoto(true);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photoDataUrl: null }),
+      });
+      const data = (await res.json()) as {
+        user?: PublicAuthUser;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        throw new Error(data.error || "ลบรูปโปรไฟล์ไม่สำเร็จ");
+      }
+      setUser(data.user);
+      setNotice("ลบรูปโปรไฟล์แล้ว");
+      notifyAuthChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ลบรูปโปรไฟล์ไม่สำเร็จ");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  async function handleRegisterPhotoChange(
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    setError(null);
+    try {
+      const photoDataUrl = await resizeProfileImageToDataUrl(file);
+      setRegPhotoDataUrl(photoDataUrl);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "ไม่สามารถอ่านรูปภาพได้",
+      );
     }
   }
 
@@ -224,15 +376,49 @@ export function ProfileScreen() {
   return (
     <div className="profile-screen">
       <div className="profile-body space-y-5">
-        <div className="profile-avatar-wrap">
+        <div className="profile-avatar-wrap flex flex-col items-center gap-2.5">
           <div className="profile-avatar-ring">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={user?.photoDataUrl || DEFAULT_MOCK_USER.photoUrl}
+              src={
+                user?.photoDataUrl ||
+                (!user && tab === "register" ? regPhotoDataUrl : null) ||
+                DEFAULT_MOCK_USER.photoUrl
+              }
               alt="รูปโปรไฟล์"
               className="profile-avatar-img"
             />
           </div>
+
+          {user && user.source === "civil_user_profiles" ? (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handleLoggedInPhotoChange}
+              />
+              <button
+                type="button"
+                disabled={uploadingPhoto}
+                onClick={() => photoInputRef.current?.click()}
+                className="rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+              >
+                {uploadingPhoto ? "กำลังอัปโหลด..." : "อัปโหลด / เปลี่ยนรูป"}
+              </button>
+              {user.photoDataUrl ? (
+                <button
+                  type="button"
+                  disabled={uploadingPhoto}
+                  onClick={handleRemovePhoto}
+                  className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
+                >
+                  ลบรูป
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <div className="text-center">
@@ -498,6 +684,38 @@ export function ProfileScreen() {
               </form>
             ) : (
               <form onSubmit={handleRegister} className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5">
+                  <span className="text-xs font-medium text-slate-600">
+                    {regPhotoDataUrl
+                      ? "เลือกรูปโปรไฟล์แล้ว (แสดงตัวอย่างด้านบน)"
+                      : "รูปโปรไฟล์ (ไม่บังคับ · JPG/PNG/WebP)"}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={regPhotoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={handleRegisterPhotoChange}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => regPhotoInputRef.current?.click()}
+                      className="rounded-lg border border-blue-200 bg-white px-3 py-1 text-xs font-bold text-blue-700 transition hover:bg-blue-50"
+                    >
+                      {regPhotoDataUrl ? "เปลี่ยนรูป" : "เลือกรูปภาพ"}
+                    </button>
+                    {regPhotoDataUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => setRegPhotoDataUrl(null)}
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+                      >
+                        ลบ
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
                 <div>
                   <label
                     htmlFor="reg-name"
