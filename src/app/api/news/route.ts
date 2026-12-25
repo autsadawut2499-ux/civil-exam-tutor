@@ -1,3 +1,7 @@
+import {
+  readAdminTokenFromRequest,
+  verifyAdminToken,
+} from "@/lib/admin-auth";
 import { jsonError, jsonOk } from "@/lib/http";
 import { readUserAuthFromRequest } from "@/lib/user-auth";
 import {
@@ -14,9 +18,10 @@ export async function GET(request: Request) {
       Number.isFinite(limitParam) && limitParam > 0
         ? Math.min(50, Math.floor(limitParam))
         : undefined;
+    const isAdmin = verifyAdminToken(readAdminTokenFromRequest(request));
     const items = await listNewsPosts(limit);
     return jsonOk(
-      { items },
+      { items, isAdmin },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -28,6 +33,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const adminToken = readAdminTokenFromRequest(request);
+    if (!verifyAdminToken(adminToken)) {
+      return jsonError(
+        "จำกัดสิทธิ์เฉพาะแอดมิน กรุณาเข้าสู่ระบบแอดมินก่อนเพิ่มประกาศข่าว",
+        401,
+      );
+    }
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") {
       return jsonError("ข้อมูลคำขอไม่ถูกต้อง", 400);

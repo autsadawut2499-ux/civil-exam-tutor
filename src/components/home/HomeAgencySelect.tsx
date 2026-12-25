@@ -56,6 +56,8 @@ export function HomeAgencySelect() {
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<HomeFilterKey>("all");
   const [newsItems, setNewsItems] = useState<NewsPost[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [now, setNow] = useState<Date | null>(null);
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsModalOpen, setNewsModalOpen] = useState(false);
 
@@ -79,14 +81,24 @@ export function HomeAgencySelect() {
   useEffect(() => {
     let active = true;
     fetch("/api/news?limit=6", { cache: "no-store" })
-      .then((res) => res.json() as Promise<{ items?: NewsPost[] }>)
+      .then(
+        (res) =>
+          res.json() as Promise<{ items?: NewsPost[]; isAdmin?: boolean }>,
+      )
       .then((data) => {
-        if (active && Array.isArray(data.items)) {
+        if (!active) {
+          return;
+        }
+        setNow(new Date());
+        if (Array.isArray(data.items)) {
           setNewsItems(data.items);
         }
+        setIsAdmin(Boolean(data.isAdmin));
       })
       .catch(() => {
-        /* ignore */
+        if (active) {
+          setNow(new Date());
+        }
       })
       .finally(() => {
         if (active) {
@@ -259,13 +271,15 @@ export function HomeAgencySelect() {
           </h2>
 
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setNewsModalOpen(true)}
-              className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 transition hover:bg-blue-100"
-            >
-              + เพิ่มประกาศ
-            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => setNewsModalOpen(true)}
+                className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 transition hover:bg-blue-100"
+              >
+                + เพิ่มประกาศ
+              </button>
+            ) : null}
             <Link
               href="/news"
               className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 transition hover:text-blue-900 sm:text-sm"
@@ -295,18 +309,24 @@ export function HomeAgencySelect() {
                 เพิ่มประกาศรับสมัคร กำหนดการสอบ หรือลิงก์ Google Drive เพื่อแสดงบนกระดานนี้
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setNewsModalOpen(true)}
-              className="ed-btn-primary"
-            >
-              + เพิ่มข่าว / ประกาศ
-            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => setNewsModalOpen(true)}
+                className="ed-btn-primary"
+              >
+                + เพิ่มข่าว / ประกาศ
+              </button>
+            ) : (
+              <Link href="/admin/news" className="ed-btn-secondary">
+                จัดการข่าว (แอดมิน)
+              </Link>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {filteredNews.map((item) => (
-              <NewsCard key={item.id} item={item} />
+              <NewsCard key={item.id} item={item} now={now} />
             ))}
           </div>
         )}

@@ -15,37 +15,49 @@ const INPUT_CLASS =
   "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20";
 
 type NewsFormState = {
-  title: string;
-  summary: string;
-  category: NewsCategory;
+  statusTag: NewsStatusTag;
   isPinned: boolean;
   agencySlug: string;
+  agencyName: string;
+  position: string;
+  openings: string;
   publishedDate: string;
-  statusTag: NewsStatusTag;
+  closeDate: string;
+  examDate: string;
+  examTopics: string;
+  linkLabel: string;
   driveUrl: string;
 };
 
 function buildInitial(item: NewsPost | null): NewsFormState {
   if (!item) {
     return {
-      title: "",
-      summary: "",
-      category: "announcement",
+      statusTag: "open",
       isPinned: false,
       agencySlug: "",
+      agencyName: "",
+      position: "นายช่างโยธาปฏิบัติงาน",
+      openings: "",
       publishedDate: "",
-      statusTag: "none",
+      closeDate: "",
+      examDate: "",
+      examTopics: "",
+      linkLabel: "ดูประกาศ",
       driveUrl: "",
     };
   }
   return {
-    title: item.title,
-    summary: item.summary ?? "",
-    category: item.category,
+    statusTag: item.statusTag,
     isPinned: item.isPinned,
     agencySlug: item.agencySlug ?? "",
+    agencyName: item.agencyName ?? item.title,
+    position: item.position ?? "",
+    openings: item.openings ?? "",
     publishedDate: item.publishedDate ?? "",
-    statusTag: item.statusTag,
+    closeDate: item.closeDate ?? "",
+    examDate: item.examDate ?? "",
+    examTopics: item.examTopics ?? item.summary ?? "",
+    linkLabel: item.linkLabel ?? "ดูประกาศ",
     driveUrl: item.driveUrl ?? "",
   };
 }
@@ -75,31 +87,47 @@ export function NewsFormModal({
     event.preventDefault();
     setError(null);
 
-    if (!form.title.trim()) {
-      setError("กรุณากรอกหัวข้อข่าวหรือประกาศ");
+    if (!form.agencyName.trim()) {
+      setError("กรุณาระบุชื่อหน่วยงาน");
+      return;
+    }
+    if (!form.position.trim()) {
+      setError("กรุณาระบุตำแหน่ง");
       return;
     }
     if (!isValidExternalUrlOrEmpty(form.driveUrl)) {
-      setError("ลิงก์ Google Drive ต้องขึ้นต้นด้วย http:// หรือ https:// เท่านั้น");
+      setError("ลิงก์ประกาศ / Google Drive ต้องขึ้นต้นด้วย http:// หรือ https:// เท่านั้น");
       return;
     }
+
+    const category: NewsCategory =
+      form.statusTag === "exam_date" || form.statusTag === "candidate_list"
+        ? "exam_schedule"
+        : form.isPinned
+          ? "pinned"
+          : "announcement";
 
     setSubmitting(true);
     try {
       await onSave({
-        title: form.title.trim(),
-        summary: form.summary.trim() || null,
-        category: form.category,
-        isPinned: form.isPinned || form.category === "pinned",
-        agencySlug: form.agencySlug || null,
-        publishedDate: form.publishedDate.trim() || null,
+        category,
+        isPinned: form.isPinned,
         statusTag: form.statusTag,
+        agencySlug: form.agencySlug || null,
+        agencyName: form.agencyName.trim(),
+        position: form.position.trim(),
+        openings: form.openings.trim() || null,
+        publishedDate: form.publishedDate.trim() || null,
+        closeDate: form.closeDate.trim() || null,
+        examDate: form.examDate.trim() || null,
+        examTopics: form.examTopics.trim() || null,
+        linkLabel: form.linkLabel.trim() || "ดูประกาศ",
         driveUrl: form.driveUrl.trim() || null,
       });
       onClose();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "ไม่สามารถบันทึกข่าวสารได้",
+        err instanceof Error ? err.message : "ไม่สามารถบันทึกประกาศข่าวได้",
       );
     } finally {
       setSubmitting(false);
@@ -118,10 +146,10 @@ export function NewsFormModal({
         }
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <h2 id="news-modal-title" className="text-base font-extrabold text-slate-900">
-            {initialItem ? "แก้ไขข่าวสาร / ประกาศ" : "เพิ่มข่าวสาร / ประกาศใหม่"}
+            {initialItem ? "แก้ไขประกาศข่าว" : "เพิ่มประกาศข่าวใหม่"}
           </h2>
           <button
             type="button"
@@ -144,46 +172,10 @@ export function NewsFormModal({
             </div>
           ) : null}
 
-          <div>
-            <label htmlFor="news-title" className="mb-1 block text-xs font-bold text-slate-700">
-              หัวข้อข่าว / ประกาศ <span className="text-rose-600">*</span>
-            </label>
-            <input
-              id="news-title"
-              type="text"
-              required
-              value={form.title}
-              onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-              placeholder="เช่น ประกาศรับสมัครสอบนายช่างโยธา กรมโยธาธิการและผังเมือง"
-              className={INPUT_CLASS}
-            />
-          </div>
-
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="news-category" className="mb-1 block text-xs font-bold text-slate-700">
-                ประเภทประกาศ
-              </label>
-              <select
-                id="news-category"
-                value={form.category}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    category: e.target.value as NewsCategory,
-                  }))
-                }
-                className={INPUT_CLASS}
-              >
-                <option value="announcement">ข่าวสารประชาสัมพันธ์</option>
-                <option value="exam_schedule">กำหนดการสอบ</option>
-                <option value="pinned">ปักหมุด</option>
-              </select>
-            </div>
-
-            <div>
               <label htmlFor="news-status" className="mb-1 block text-xs font-bold text-slate-700">
-                สถานะ / แท็ก
+                สถานะประกาศ <span className="text-rose-600">*</span>
               </label>
               <select
                 id="news-status"
@@ -196,19 +188,113 @@ export function NewsFormModal({
                 }
                 className={INPUT_CLASS}
               >
-                <option value="none">ไม่ระบุ</option>
-                <option value="open">เปิดรับสมัครแล้ว</option>
-                <option value="updated">อัปเดตล่าสุด</option>
+                <option value="open">เปิดรับสมัคร</option>
+                <option value="exam_date">วันสอบข้อเขียน</option>
+                <option value="candidate_list">ประกาศรายชื่อ</option>
+                <option value="study_guide">แนวข้อสอบ &amp; สรุปเนื้อหา</option>
                 <option value="closed">ปิดรับสมัครแล้ว</option>
               </select>
             </div>
 
+            <div className="flex items-end pb-2">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={form.isPinned}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, isPinned: e.target.checked }))
+                  }
+                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>ปักหมุดไว้บนสุดของตารางข่าวสาร</span>
+              </label>
+            </div>
+
             <div>
-              <label htmlFor="news-date" className="mb-1 block text-xs font-bold text-slate-700">
-                วันที่ประกาศ
+              <label htmlFor="news-agency-pick" className="mb-1 block text-xs font-bold text-slate-700">
+                เลือกหน่วยงานจากรายการ (ช่วยกรอกเร็ว)
+              </label>
+              <select
+                id="news-agency-pick"
+                value={form.agencySlug}
+                onChange={(e) => {
+                  const slug = e.target.value;
+                  const found = HOME_AGENCY_OPTIONS.find((a) => a.slug === slug);
+                  setForm((p) => ({
+                    ...p,
+                    agencySlug: slug,
+                    agencyName: found ? found.title : p.agencyName,
+                  }));
+                }}
+                className={INPUT_CLASS}
+              >
+                <option value="">— เลือกหรือพิมพ์ชื่อหน่วยงานเอง —</option>
+                {HOME_AGENCY_OPTIONS.map((agency) => (
+                  <option key={agency.slug} value={agency.slug}>
+                    {agency.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="news-agency-name" className="mb-1 block text-xs font-bold text-slate-700">
+                ชื่อหน่วยงาน <span className="text-rose-600">*</span>
               </label>
               <input
-                id="news-date"
+                id="news-agency-name"
+                type="text"
+                required
+                value={form.agencyName}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, agencyName: e.target.value }))
+                }
+                placeholder="เช่น กรมโยธาธิการและผังเมือง"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="news-position" className="mb-1 block text-xs font-bold text-slate-700">
+                ตำแหน่ง <span className="text-rose-600">*</span>
+              </label>
+              <input
+                id="news-position"
+                type="text"
+                required
+                value={form.position}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, position: e.target.value }))
+                }
+                placeholder="เช่น นายช่างโยธาปฏิบัติงาน (วุฒิ ปวส.)"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="news-openings" className="mb-1 block text-xs font-bold text-slate-700">
+                จำนวนที่รับ (อัตรา)
+              </label>
+              <input
+                id="news-openings"
+                type="text"
+                value={form.openings}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, openings: e.target.value }))
+                }
+                placeholder="เช่น 12 อัตรา"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="news-published-date" className="mb-1 block text-xs font-bold text-slate-700">
+                วันประกาศ
+              </label>
+              <input
+                id="news-published-date"
                 type="date"
                 value={form.publishedDate}
                 onChange={(e) =>
@@ -219,66 +305,85 @@ export function NewsFormModal({
             </div>
 
             <div>
-              <label htmlFor="news-agency" className="mb-1 block text-xs font-bold text-slate-700">
-                หน่วยงานที่เกี่ยวข้อง (ไม่บังคับ)
+              <label htmlFor="news-close-date" className="mb-1 block text-xs font-bold text-slate-700">
+                วันปิดรับสมัคร (นับถอยหลังอัตโนมัติ)
               </label>
-              <select
-                id="news-agency"
-                value={form.agencySlug}
+              <input
+                id="news-close-date"
+                type="date"
+                value={form.closeDate}
                 onChange={(e) =>
-                  setForm((p) => ({ ...p, agencySlug: e.target.value }))
+                  setForm((p) => ({ ...p, closeDate: e.target.value }))
                 }
                 className={INPUT_CLASS}
-              >
-                <option value="">— ไม่ระบุ —</option>
-                {HOME_AGENCY_OPTIONS.map((agency) => (
-                  <option key={agency.slug} value={agency.slug}>
-                    {agency.title}
-                  </option>
-                ))}
-              </select>
+              />
+            </div>
+
+            <div>
+              <label htmlFor="news-exam-date" className="mb-1 block text-xs font-bold text-slate-700">
+                วันสอบ / วันประกาศรายชื่อ
+              </label>
+              <input
+                id="news-exam-date"
+                type="date"
+                value={form.examDate}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, examDate: e.target.value }))
+                }
+                className={INPUT_CLASS}
+              />
             </div>
           </div>
 
           <div>
-            <label htmlFor="news-drive" className="mb-1 block text-xs font-bold text-slate-700">
-              ลิงก์ Google Drive / เอกสารแนบ (http:// หรือ https://)
-            </label>
-            <input
-              id="news-drive"
-              type="url"
-              value={form.driveUrl}
-              onChange={(e) => setForm((p) => ({ ...p, driveUrl: e.target.value }))}
-              placeholder="https://drive.google.com/..."
-              className={INPUT_CLASS}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="news-summary" className="mb-1 block text-xs font-bold text-slate-700">
-              รายละเอียดสั้นๆ (ไม่บังคับ)
+            <label htmlFor="news-topics" className="mb-1 block text-xs font-bold text-slate-700">
+              แนวข้อสอบ / หัวข้อสอบ
             </label>
             <textarea
-              id="news-summary"
+              id="news-topics"
               rows={3}
-              value={form.summary}
-              onChange={(e) => setForm((p) => ({ ...p, summary: e.target.value }))}
-              placeholder="สรุปกำหนดการ จำนวนอัตรา หรือรายละเอียดสำคัญ..."
+              value={form.examTopics}
+              onChange={(e) =>
+                setForm((p) => ({ ...p, examTopics: e.target.value }))
+              }
+              placeholder="เช่น พ.ร.บ.ควบคุมอาคาร, เขียนแบบ, งานสำรวจรังวัด, ประมาณราคา, พ.ร.บ.จัดซื้อจัดจ้างฯ"
               className={INPUT_CLASS}
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <input
-              type="checkbox"
-              checked={form.isPinned || form.category === "pinned"}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, isPinned: e.target.checked }))
-              }
-              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-            />
-            <span>ปักหมุดไว้ด้านบนสุดของกระดานข่าวสาร</span>
-          </label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="news-link-label" className="mb-1 block text-xs font-bold text-slate-700">
+                ชื่อปุ่มลิงก์
+              </label>
+              <input
+                id="news-link-label"
+                type="text"
+                value={form.linkLabel}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, linkLabel: e.target.value }))
+                }
+                placeholder="ดูประกาศ / ดูรายชื่อ"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="news-drive" className="mb-1 block text-xs font-bold text-slate-700">
+                URL ลิงก์ประกาศ / Google Drive (http:// หรือ https://)
+              </label>
+              <input
+                id="news-drive"
+                type="url"
+                value={form.driveUrl}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, driveUrl: e.target.value }))
+                }
+                placeholder="https://drive.google.com/..."
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
 
           <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
             <button
@@ -294,7 +399,7 @@ export function NewsFormModal({
               disabled={submitting}
               className="ed-btn-primary disabled:opacity-60"
             >
-              {submitting ? "กำลังบันทึก..." : "บันทึกข่าวสาร"}
+              {submitting ? "กำลังบันทึก..." : "บันทึกประกาศข่าว"}
             </button>
           </div>
         </form>

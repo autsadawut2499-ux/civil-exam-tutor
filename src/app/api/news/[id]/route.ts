@@ -1,3 +1,7 @@
+import {
+  readAdminTokenFromRequest,
+  verifyAdminToken,
+} from "@/lib/admin-auth";
 import { jsonError, jsonOk } from "@/lib/http";
 import {
   deleteNewsPost,
@@ -11,6 +15,9 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
+    if (!verifyAdminToken(readAdminTokenFromRequest(request))) {
+      return jsonError("จำกัดสิทธิ์เฉพาะแอดมินในการแก้ไขข่าวสาร", 401);
+    }
     const { id } = await context.params;
     const idCheck = newsIdSchema.safeParse(id);
     if (!idCheck.success) {
@@ -38,10 +45,13 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
+    if (!verifyAdminToken(readAdminTokenFromRequest(request))) {
+      return jsonError("จำกัดสิทธิ์เฉพาะแอดมินในการลบข่าวสาร", 401);
+    }
     const { id } = await context.params;
     const idCheck = newsIdSchema.safeParse(id);
     if (!idCheck.success) {

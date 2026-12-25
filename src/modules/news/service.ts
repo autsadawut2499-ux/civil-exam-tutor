@@ -40,25 +40,49 @@ const optionalExternalUrl = z
   })
   .transform((v) => (v ? sanitizeExternalUrl(v) : null));
 
+const statusEnum = z.enum([
+  "open",
+  "exam_date",
+  "candidate_list",
+  "study_guide",
+  "closed",
+  "updated",
+  "none",
+]);
+
 export const createNewsPostSchema = z.object({
-  title: z.string().trim().min(1, "กรุณาระบุหัวข้อข่าวหรือประกาศ").max(255),
+  title: optionalTrimmed(255),
   summary: optionalTrimmed(2000),
   category: z.enum(["pinned", "exam_schedule", "announcement"]).default("announcement"),
   isPinned: z.boolean().default(false),
   agencySlug: optionalTrimmed(64),
+  agencyName: z.string().trim().min(1, "กรุณาระบุชื่อหน่วยงาน").max(255),
+  position: z.string().trim().min(1, "กรุณาระบุตำแหน่ง").max(255),
+  openings: optionalTrimmed(120),
   publishedDate: optionalIsoDate,
-  statusTag: z.enum(["none", "open", "closed", "updated"]).default("none"),
+  closeDate: optionalIsoDate,
+  examDate: optionalIsoDate,
+  examTopics: optionalTrimmed(2000),
+  statusTag: statusEnum.default("open"),
+  linkLabel: optionalTrimmed(120),
   driveUrl: optionalExternalUrl,
 });
 
 export const updateNewsPostSchema = z.object({
-  title: z.string().trim().min(1, "กรุณาระบุหัวข้อข่าวหรือประกาศ").max(255).optional(),
+  title: optionalTrimmed(255),
   summary: optionalTrimmed(2000),
   category: z.enum(["pinned", "exam_schedule", "announcement"]).optional(),
   isPinned: z.boolean().optional(),
   agencySlug: optionalTrimmed(64),
+  agencyName: z.string().trim().min(1, "กรุณาระบุชื่อหน่วยงาน").max(255).optional(),
+  position: z.string().trim().min(1, "กรุณาระบุตำแหน่ง").max(255).optional(),
+  openings: optionalTrimmed(120),
   publishedDate: optionalIsoDate,
-  statusTag: z.enum(["none", "open", "closed", "updated"]).optional(),
+  closeDate: optionalIsoDate,
+  examDate: optionalIsoDate,
+  examTopics: optionalTrimmed(2000),
+  statusTag: statusEnum.optional(),
+  linkLabel: optionalTrimmed(120),
   driveUrl: optionalExternalUrl,
 });
 
@@ -79,13 +103,30 @@ async function ensureCivilNewsPostsTable() {
       "category" varchar(32) DEFAULT 'announcement' NOT NULL,
       "is_pinned" boolean DEFAULT false NOT NULL,
       "agency_slug" varchar(64),
+      "agency_name" varchar(255),
+      "position" varchar(255),
+      "openings" varchar(120),
       "published_date" varchar(20),
-      "status_tag" varchar(32) DEFAULT 'none' NOT NULL,
+      "close_date" varchar(20),
+      "exam_date" varchar(20),
+      "exam_topics" text,
+      "status_tag" varchar(32) DEFAULT 'open' NOT NULL,
+      "link_label" varchar(120),
       "drive_url" text,
       "created_by_profile_id" uuid,
       "created_at" timestamp with time zone DEFAULT now() NOT NULL,
       "updated_at" timestamp with time zone DEFAULT now() NOT NULL
     )
+  `);
+  await db.execute(sql`
+    ALTER TABLE "civil_news_posts"
+      ADD COLUMN IF NOT EXISTS "agency_name" varchar(255),
+      ADD COLUMN IF NOT EXISTS "position" varchar(255),
+      ADD COLUMN IF NOT EXISTS "openings" varchar(120),
+      ADD COLUMN IF NOT EXISTS "close_date" varchar(20),
+      ADD COLUMN IF NOT EXISTS "exam_date" varchar(20),
+      ADD COLUMN IF NOT EXISTS "exam_topics" text,
+      ADD COLUMN IF NOT EXISTS "link_label" varchar(120)
   `);
   await db.execute(sql`
     CREATE INDEX IF NOT EXISTS "civil_news_posts_pinned_date_idx"
@@ -99,12 +140,20 @@ function toDto(row: typeof civilNewsPosts.$inferSelect): NewsPost {
     row.category === "pinned" || row.category === "exam_schedule"
       ? row.category
       : "announcement";
-  const statusTag: NewsStatusTag =
-    row.statusTag === "open" ||
-    row.statusTag === "closed" ||
-    row.statusTag === "updated"
-      ? row.statusTag
-      : "none";
+  const validStatuses = new Set<NewsStatusTag>([
+    "open",
+    "exam_date",
+    "candidate_list",
+    "study_guide",
+    "closed",
+    "updated",
+    "none",
+  ]);
+  const statusTag: NewsStatusTag = validStatuses.has(
+    row.statusTag as NewsStatusTag,
+  )
+    ? (row.statusTag as NewsStatusTag)
+    : "open";
 
   return {
     id: row.id,
@@ -113,8 +162,15 @@ function toDto(row: typeof civilNewsPosts.$inferSelect): NewsPost {
     category,
     isPinned: Boolean(row.isPinned || category === "pinned"),
     agencySlug: row.agencySlug ?? null,
+    agencyName: row.agencyName ?? null,
+    position: row.position ?? null,
+    openings: row.openings ?? null,
     publishedDate: row.publishedDate ?? null,
+    closeDate: row.closeDate ?? null,
+    examDate: row.examDate ?? null,
+    examTopics: row.examTopics ?? null,
     statusTag,
+    linkLabel: row.linkLabel ?? null,
     driveUrl: sanitizeExternalUrl(row.driveUrl),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -146,16 +202,35 @@ export async function createNewsPost(
   await ensureCivilNewsPostsTable();
   const db = getDb();
   const todayIso = new Date().toISOString().slice(0, 10);
+  const autoTitle =
+    input.title ||
+    `${input.agencyName} — ${input.position}${input.openings ? ` (${input.openings})` : ""}`.slice(
+      0,
+      255,
+    );
+
   const [inserted] = await db
     .insert(civilNewsPosts)
     .values({
-      title: input.title,
-      summary: input.summary ?? null,
-      category: input.category,
-      isPinned: input.isPinned || input.category === "pinned",
+      title: autoTitle,
+      summary: input.summary ?? input.examTopics ?? null,
+      category:
+        input.statusTag === "exam_date" || input.statusTag === "candidate_list"
+          ? "exam_schedule"
+          : input.isPinned
+            ? "pinned"
+            : input.category,
+      isPinned: Boolean(input.isPinned),
       agencySlug: input.agencySlug ?? null,
+      agencyName: input.agencyName,
+      position: input.position,
+      openings: input.openings ?? null,
       publishedDate: input.publishedDate ?? todayIso,
+      closeDate: input.closeDate ?? null,
+      examDate: input.examDate ?? null,
+      examTopics: input.examTopics ?? null,
       statusTag: input.statusTag,
+      linkLabel: input.linkLabel ?? "ดูประกาศ",
       driveUrl: input.driveUrl ?? null,
       createdByProfileId,
     })
@@ -173,15 +248,49 @@ export async function updateNewsPost(
   const updateValues: Partial<typeof civilNewsPosts.$inferInsert> = {
     updatedAt: new Date(),
   };
-  if (patch.title !== undefined) updateValues.title = patch.title;
+  if (patch.title !== undefined && patch.title) updateValues.title = patch.title;
   if (patch.summary !== undefined) updateValues.summary = patch.summary;
   if (patch.category !== undefined) updateValues.category = patch.category;
   if (patch.isPinned !== undefined) updateValues.isPinned = patch.isPinned;
   if (patch.agencySlug !== undefined) updateValues.agencySlug = patch.agencySlug;
+  if (patch.agencyName !== undefined) updateValues.agencyName = patch.agencyName;
+  if (patch.position !== undefined) updateValues.position = patch.position;
+  if (patch.openings !== undefined) updateValues.openings = patch.openings;
   if (patch.publishedDate !== undefined)
     updateValues.publishedDate = patch.publishedDate;
+  if (patch.closeDate !== undefined) updateValues.closeDate = patch.closeDate;
+  if (patch.examDate !== undefined) updateValues.examDate = patch.examDate;
+  if (patch.examTopics !== undefined) updateValues.examTopics = patch.examTopics;
   if (patch.statusTag !== undefined) updateValues.statusTag = patch.statusTag;
+  if (patch.linkLabel !== undefined) updateValues.linkLabel = patch.linkLabel;
   if (patch.driveUrl !== undefined) updateValues.driveUrl = patch.driveUrl;
+
+  if (
+    !updateValues.title &&
+    (patch.agencyName !== undefined || patch.position !== undefined)
+  ) {
+    const [existing] = await db
+      .select({
+        agencyName: civilNewsPosts.agencyName,
+        position: civilNewsPosts.position,
+        openings: civilNewsPosts.openings,
+      })
+      .from(civilNewsPosts)
+      .where(eq(civilNewsPosts.id, id))
+      .limit(1);
+    if (existing) {
+      const ag = patch.agencyName ?? existing.agencyName ?? "";
+      const pos = patch.position ?? existing.position ?? "";
+      const op =
+        patch.openings !== undefined ? patch.openings : existing.openings;
+      if (ag || pos) {
+        updateValues.title = `${ag}${ag && pos ? " — " : ""}${pos}${op ? ` (${op})` : ""}`.slice(
+          0,
+          255,
+        );
+      }
+    }
+  }
 
   const [updated] = await db
     .update(civilNewsPosts)
