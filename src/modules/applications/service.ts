@@ -1,6 +1,6 @@
 import "server-only";
 
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/db";
@@ -99,6 +99,14 @@ async function ensureExamApplicationsTable() {
       "updated_at" timestamp with time zone DEFAULT now() NOT NULL
     )
   `);
+  await db.execute(sql`
+    ALTER TABLE "exam_applications"
+      ADD COLUMN IF NOT EXISTS "profile_id" uuid
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS "exam_applications_profile_id_idx"
+      ON "exam_applications" ("profile_id")
+  `);
   tableEnsured = true;
 }
 
@@ -134,17 +142,21 @@ function toDto(row: typeof examApplications.$inferSelect): ExamApplication {
   };
 }
 
-export async function listExamApplications(): Promise<ExamApplication[]> {
+export async function listExamApplications(
+  profileId: string,
+): Promise<ExamApplication[]> {
   await ensureExamApplicationsTable();
   const db = getDb();
   const rows = await db
     .select()
     .from(examApplications)
+    .where(eq(examApplications.profileId, profileId))
     .orderBy(desc(examApplications.createdAt));
   return rows.map(toDto);
 }
 
 export async function createExamApplication(
+  profileId: string,
   input: z.infer<typeof createExamApplicationSchema>,
 ): Promise<ExamApplication> {
   await ensureExamApplicationsTable();
@@ -152,6 +164,7 @@ export async function createExamApplication(
   const [inserted] = await db
     .insert(examApplications)
     .values({
+      profileId,
       agencyName: input.agencyName,
       position: input.position,
       documentUrl: input.documentUrl,
@@ -175,6 +188,7 @@ export async function createExamApplication(
 }
 
 export async function updateExamApplication(
+  profileId: string,
   id: string,
   patch: z.infer<typeof updateExamApplicationSchema>,
 ): Promise<ExamApplication | null> {
@@ -213,18 +227,31 @@ export async function updateExamApplication(
   const [updated] = await db
     .update(examApplications)
     .set(updateValues)
-    .where(eq(examApplications.id, id))
+    .where(
+      and(
+        eq(examApplications.id, id),
+        eq(examApplications.profileId, profileId),
+      ),
+    )
     .returning();
 
   return updated ? toDto(updated) : null;
 }
 
-export async function deleteExamApplication(id: string): Promise<boolean> {
+export async function deleteExamApplication(
+  profileId: string,
+  id: string,
+): Promise<boolean> {
   await ensureExamApplicationsTable();
   const db = getDb();
   const [deleted] = await db
     .delete(examApplications)
-    .where(eq(examApplications.id, id))
+    .where(
+      and(
+        eq(examApplications.id, id),
+        eq(examApplications.profileId, profileId),
+      ),
+    )
     .returning({ id: examApplications.id });
   return Boolean(deleted);
 }

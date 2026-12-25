@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApplicationFormModal } from "@/components/applications/ApplicationFormModal";
+import { AUTH_STATE_CHANGED_EVENT } from "@/lib/auth-client";
 import {
   APPLICATION_STATUS_LABELS,
   EXAM_STATUS_LABELS,
@@ -105,6 +107,7 @@ function ExternalLinkButton({
 
 export function ApplicationsScreen() {
   const [items, setItems] = useState<ExamApplication[]>([]);
+  const [authenticated, setAuthenticated] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ApplicationFilterTab>("all");
@@ -118,11 +121,13 @@ export function ApplicationsScreen() {
       const response = await fetch("/api/applications", { cache: "no-store" });
       const data = (await response.json()) as {
         items?: ExamApplication[];
+        authenticated?: boolean;
         error?: string;
       };
       if (!response.ok) {
         throw new Error(data.error || "ไม่สามารถโหลดข้อมูลการสมัครสอบได้");
       }
+      setAuthenticated(Boolean(data.authenticated));
       setError(null);
       setItems(Array.isArray(data.items) ? data.items : []);
     } catch (err) {
@@ -138,43 +143,53 @@ export function ApplicationsScreen() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/applications", { cache: "no-store" })
-      .then(async (response) => {
-        const data = (await response.json()) as {
-          items?: ExamApplication[];
-          error?: string;
-        };
-        if (!response.ok) {
-          throw new Error(data.error || "ไม่สามารถโหลดข้อมูลการสมัครสอบได้");
-        }
-        return Array.isArray(data.items) ? data.items : [];
-      })
-      .then((loaded) => {
-        if (!active) {
-          return;
-        }
-        setNow(new Date());
-        setError(null);
-        setItems(loaded);
-      })
-      .catch((err) => {
-        if (!active) {
-          return;
-        }
-        setNow(new Date());
-        setError(
-          err instanceof Error
-            ? err.message
-            : "ไม่สามารถโหลดข้อมูลการสมัครสอบได้",
-        );
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
+    function fetchAndApply() {
+      fetch("/api/applications", { cache: "no-store" })
+        .then(async (response) => {
+          const data = (await response.json()) as {
+            items?: ExamApplication[];
+            authenticated?: boolean;
+            error?: string;
+          };
+          if (!response.ok) {
+            throw new Error(data.error || "ไม่สามารถโหลดข้อมูลการสมัครสอบได้");
+          }
+          return {
+            items: Array.isArray(data.items) ? data.items : [],
+            authenticated: Boolean(data.authenticated),
+          };
+        })
+        .then((loaded) => {
+          if (!active) {
+            return;
+          }
+          setNow(new Date());
+          setAuthenticated(loaded.authenticated);
+          setError(null);
+          setItems(loaded.items);
+        })
+        .catch((err) => {
+          if (!active) {
+            return;
+          }
+          setNow(new Date());
+          setError(
+            err instanceof Error
+              ? err.message
+              : "ไม่สามารถโหลดข้อมูลการสมัครสอบได้",
+          );
+        })
+        .finally(() => {
+          if (active) {
+            setLoading(false);
+          }
+        });
+    }
+    fetchAndApply();
+    window.addEventListener(AUTH_STATE_CHANGED_EVENT, fetchAndApply);
     return () => {
       active = false;
+      window.removeEventListener(AUTH_STATE_CHANGED_EVENT, fetchAndApply);
     };
   }, []);
 
@@ -220,6 +235,61 @@ export function ApplicationsScreen() {
   }
 
   async function handleSave(payload: ExamApplicationInput) {
+    if (!authenticated) {
+      const stamp = new Date().toISOString();
+      if (editingItem) {
+        const updated: ExamApplication = {
+          ...editingItem,
+          agencyName: payload.agencyName,
+          position: payload.position,
+          documentUrl: sanitizeExternalUrl(payload.documentUrl),
+          announcementUrl: sanitizeExternalUrl(payload.announcementUrl),
+          salary: payload.salary ?? null,
+          openings: payload.openings ?? null,
+          openDate: payload.openDate ?? null,
+          closeDate: payload.closeDate ?? null,
+          applicationStatus: payload.applicationStatus,
+          announcementListDate: payload.announcementListDate ?? null,
+          eligibleListUrl: sanitizeExternalUrl(payload.eligibleListUrl),
+          writtenExamDate: payload.writtenExamDate ?? null,
+          interviewDate: payload.interviewDate ?? null,
+          examLocation: payload.examLocation ?? null,
+          examStatus: payload.examStatus,
+          examMapUrl: sanitizeExternalUrl(payload.examMapUrl),
+          notes: payload.notes ?? null,
+          updatedAt: stamp,
+        };
+        setItems((prev) =>
+          prev.map((row) => (row.id === updated.id ? updated : row)),
+        );
+      } else {
+        const guestItem: ExamApplication = {
+          id: `guest-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          agencyName: payload.agencyName,
+          position: payload.position,
+          documentUrl: sanitizeExternalUrl(payload.documentUrl),
+          announcementUrl: sanitizeExternalUrl(payload.announcementUrl),
+          salary: payload.salary ?? null,
+          openings: payload.openings ?? null,
+          openDate: payload.openDate ?? null,
+          closeDate: payload.closeDate ?? null,
+          applicationStatus: payload.applicationStatus,
+          announcementListDate: payload.announcementListDate ?? null,
+          eligibleListUrl: sanitizeExternalUrl(payload.eligibleListUrl),
+          writtenExamDate: payload.writtenExamDate ?? null,
+          interviewDate: payload.interviewDate ?? null,
+          examLocation: payload.examLocation ?? null,
+          examStatus: payload.examStatus,
+          examMapUrl: sanitizeExternalUrl(payload.examMapUrl),
+          notes: payload.notes ?? null,
+          createdAt: stamp,
+          updatedAt: stamp,
+        };
+        setItems((prev) => [guestItem, ...prev]);
+      }
+      return;
+    }
+
     if (editingItem) {
       const response = await fetch(`/api/applications/${editingItem.id}`, {
         method: "PATCH",
@@ -258,6 +328,13 @@ export function ApplicationsScreen() {
     id: string,
     patch: Partial<Pick<ExamApplicationInput, "applicationStatus" | "examStatus">>,
   ) {
+    if (!authenticated) {
+      setItems((prev) =>
+        prev.map((row) => (row.id === id ? { ...row, ...patch } : row)),
+      );
+      return;
+    }
+
     const previous = items;
     setBusyId(id);
     setError(null);
@@ -298,6 +375,10 @@ export function ApplicationsScreen() {
     if (!confirmed) {
       return;
     }
+    if (!authenticated) {
+      setItems((prev) => prev.filter((row) => row.id !== item.id));
+      return;
+    }
     setBusyId(item.id);
     setError(null);
     try {
@@ -336,6 +417,24 @@ export function ApplicationsScreen() {
           + เพิ่มรายการ
         </button>
       </header>
+
+      {!loading && !authenticated ? (
+        <section
+          aria-label="สถานะโหมดแขก"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 sm:text-sm"
+        >
+          <span>
+            <strong className="font-bold text-slate-900">โหมดแขก:</strong>{" "}
+            ทดลองใช้งานได้ปกติโดยไม่บันทึกลงระบบ และแยกข้อมูลจากบัญชีที่ล็อกอิน
+          </span>
+          <Link
+            href="/profile?mode=login"
+            className="rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-blue-700"
+          >
+            ล็อกอิน / สร้างโปรไฟล์
+          </Link>
+        </section>
+      ) : null}
 
       {alerts.length > 0 ? (
         <section

@@ -6899,3 +6899,25 @@ html[data-viewport="desktop"] .dashboard-footnote {
 html[data-viewport="desktop"] body:has(.applications-page) .app-main {
   max-width: min(80rem, calc(100vw - 2.5rem));
 }
+
+.app-shell-login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  border-radius: 9999px;
+  border: 1px solid rgba(15, 23, 42, 0.25);
+  background: rgba(15, 23, 42, 0.88);
+  color: #ffffff;
+  padding: 0.34rem 0.85rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.app-shell-login-btn:hover,
+.app-shell-login-btn.is-active {
+  background: #0f172a;
+}

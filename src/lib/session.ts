@@ -1,6 +1,7 @@
 import "server-only";
 
 import { SESSION_COOKIE, SESSION_HEADER } from "@/lib/session-constants";
+import { readUserAuthFromRequest } from "@/lib/user-auth";
 
 export { SESSION_COOKIE, SESSION_HEADER };
 
@@ -31,7 +32,14 @@ export function readAnonymousSessionId(request: Request): string | null {
   return null;
 }
 
-/** Session ของผู้เรียนในเบราว์เซอร์นี้ ไม่ต้องลงชื่อเข้าใช้ */
+/**
+ * หากล็อกอินด้วยโปรไฟล์แล้ว ใช้ canonical session ของโปรไฟล์นั้น
+ * หากไม่ได้ล็อกอิน (โหมดแขก) ใช้ anonymous session แยกต่างหาก ไม่ปนกัน
+ */
 export function readSessionId(request: Request): string | null {
+  const auth = readUserAuthFromRequest(request);
+  if (auth?.sessionId) {
+    return auth.sessionId;
+  }
   return readAnonymousSessionId(request);
 }

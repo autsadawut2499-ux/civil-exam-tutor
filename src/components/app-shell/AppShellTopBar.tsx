@@ -7,6 +7,10 @@ import { usePathname } from "next/navigation";
 
 import { APP_DESKTOP_TOP_NAV } from "@/components/nav-config";
 import {
+  AUTH_STATE_CHANGED_EVENT,
+  type PublicAuthUser,
+} from "@/lib/auth-client";
+import {
   APPLICATIONS_CHANGED_EVENT,
   getApplicationAlerts,
 } from "@/lib/applications-utils";
@@ -20,7 +24,6 @@ import {
   navbarBrand,
   navbarNavLabel,
   navbarSubtitleForPath,
-  navbarUserLabel,
   readNavbarLocale,
   writeNavbarLocale,
 } from "@/lib/navbar-i18n";
@@ -77,6 +80,7 @@ export function AppShellTopBar() {
   const [locale, setLocale] = useState<NavbarLocale>("th");
   const [examHref, setExamHref] = useState("/exam");
   const [alertCount, setAlertCount] = useState(0);
+  const [authUser, setAuthUser] = useState<PublicAuthUser | null>(null);
 
   useEffect(() => {
     setLocale(readNavbarLocale());
@@ -124,9 +128,35 @@ export function AppShellTopBar() {
     }
     syncAlerts();
     window.addEventListener(APPLICATIONS_CHANGED_EVENT, syncAlerts);
+    window.addEventListener(AUTH_STATE_CHANGED_EVENT, syncAlerts);
     return () => {
       cancelled = true;
       window.removeEventListener(APPLICATIONS_CHANGED_EVENT, syncAlerts);
+      window.removeEventListener(AUTH_STATE_CHANGED_EVENT, syncAlerts);
+    };
+  }, [pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function syncAuth() {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        if (!res.ok) {
+          return;
+        }
+        const data = (await res.json()) as { user?: PublicAuthUser | null };
+        if (!cancelled) {
+          setAuthUser(data.user ?? null);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    syncAuth();
+    window.addEventListener(AUTH_STATE_CHANGED_EVENT, syncAuth);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(AUTH_STATE_CHANGED_EVENT, syncAuth);
     };
   }, [pathname]);
 
@@ -137,7 +167,6 @@ export function AppShellTopBar() {
 
   const copy = NAVBAR_COPY[locale] ?? NAVBAR_COPY.th;
   const brand = navbarBrand(locale);
-  const userLabel = navbarUserLabel(locale);
   const subtitle = navbarSubtitleForPath(pathname, locale);
   const mainNav = APP_DESKTOP_TOP_NAV.filter((item) => item.kind !== "profile");
   const profileItem = APP_DESKTOP_TOP_NAV.find((item) => item.kind === "profile");
@@ -207,23 +236,33 @@ export function AppShellTopBar() {
             onChange={changeLocale}
             ariaLabel={copy.langToggleAria || "สลับภาษา"}
           />
-          {profileItem ? (
+          {authUser ? (
+            profileItem ? (
+              <Link
+                href={profileItem.href}
+                prefetch
+                className={`app-shell-topbar-profile${
+                  profileActive ? " is-active" : ""
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={authUser.photoDataUrl || DEFAULT_MOCK_USER.photoUrl}
+                  alt={authUser.displayName}
+                  className="app-shell-topbar-avatar"
+                />
+                <span>{authUser.displayName}</span>
+              </Link>
+            ) : null
+          ) : (
             <Link
-              href={profileItem.href}
+              href="/profile?mode=login"
               prefetch
-              className={`app-shell-topbar-profile${
-                profileActive ? " is-active" : ""
-              }`}
+              className={`app-shell-login-btn${profileActive ? " is-active" : ""}`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={DEFAULT_MOCK_USER.photoUrl}
-                alt={userLabel}
-                className="app-shell-topbar-avatar"
-              />
-              <span>{userLabel}</span>
+              {locale === "en" ? "Log in" : "ล็อกอิน"}
             </Link>
-          ) : null}
+          )}
         </div>
       </div>
     </header>

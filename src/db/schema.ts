@@ -643,9 +643,36 @@ export const entitlements = pgTable("entitlements", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
 });
 
-/** ติดตามสถานะการสมัครสอบ (17 ฟิลด์) */
+/** โปรไฟล์ผู้ใช้งานแบบไม่บังคับล็อกอิน (แยกชื่อตารางไม่ชน public.users ของโปรเจกต์อื่น) */
+export const civilUserProfiles = pgTable(
+  "civil_user_profiles",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    displayName: varchar("display_name", { length: 120 }).notNull(),
+    phone: varchar("phone", { length: 10 }).notNull(),
+    pinHash: varchar("pin_hash", { length: 255 }).notNull(),
+    address: text("address"),
+    photoDataUrl: text("photo_data_url"),
+    sessionId: varchar("session_id", { length: 64 }).notNull(),
+    failedPinAttempts: integer("failed_pin_attempts").default(0).notNull(),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("civil_user_profiles_phone_unique").on(t.phone),
+    uniqueIndex("civil_user_profiles_session_id_unique").on(t.sessionId),
+  ],
+);
+
+/** ติดตามสถานะการสมัครสอบ (17 ฟิลด์ — ผูก profile_id เพื่อแยกข้อมูลแต่ละโปรไฟล์ไม่ปนกับโหมดแขก) */
 export const examApplications = pgTable("exam_applications", {
   id: uuid("id").defaultRandom().primaryKey(),
+  profileId: uuid("profile_id"),
   agencyName: varchar("agency_name", { length: 255 }).notNull(),
   position: varchar("position", { length: 255 }).notNull(),
   documentUrl: text("document_url"),

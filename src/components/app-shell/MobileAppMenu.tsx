@@ -12,6 +12,10 @@ import {
 
 import { APP_HAMBURGER_NAV } from "@/components/nav-config";
 import {
+  AUTH_STATE_CHANGED_EVENT,
+  type PublicAuthUser,
+} from "@/lib/auth-client";
+import {
   APPLICATIONS_CHANGED_EVENT,
   getApplicationAlerts,
 } from "@/lib/applications-utils";
@@ -59,6 +63,7 @@ export function MobileAppMenu() {
   const [open, setOpen] = useState(false);
   const [examHref, setExamHref] = useState<string | null>(null);
   const [alertCount, setAlertCount] = useState(0);
+  const [authUser, setAuthUser] = useState<PublicAuthUser | null>(null);
   const panelId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -107,9 +112,35 @@ export function MobileAppMenu() {
     }
     syncAlerts();
     window.addEventListener(APPLICATIONS_CHANGED_EVENT, syncAlerts);
+    window.addEventListener(AUTH_STATE_CHANGED_EVENT, syncAlerts);
     return () => {
       cancelled = true;
       window.removeEventListener(APPLICATIONS_CHANGED_EVENT, syncAlerts);
+      window.removeEventListener(AUTH_STATE_CHANGED_EVENT, syncAlerts);
+    };
+  }, [pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function syncAuth() {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        if (!res.ok) {
+          return;
+        }
+        const data = (await res.json()) as { user?: PublicAuthUser | null };
+        if (!cancelled) {
+          setAuthUser(data.user ?? null);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    syncAuth();
+    window.addEventListener(AUTH_STATE_CHANGED_EVENT, syncAuth);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(AUTH_STATE_CHANGED_EVENT, syncAuth);
     };
   }, [pathname]);
 
@@ -161,6 +192,20 @@ export function MobileAppMenu() {
     label: "ทำแบบทดสอบ",
     hint: "สร้างข้อสอบตามหน่วยงานที่เลือก",
   });
+
+  links.push(
+    authUser
+      ? {
+          href: "/profile",
+          label: `โปรไฟล์: ${authUser.displayName}`,
+          hint: "จัดการโปรไฟล์หรือออกจากระบบ",
+        }
+      : {
+          href: "/profile?mode=login",
+          label: "ล็อกอิน / สร้างโปรไฟล์",
+          hint: "ไม่บังคับ — เข้าสู่ระบบด้วย PIN 6 หลัก",
+        },
+  );
 
   if (examHref) {
     links.splice(2, 0, {
