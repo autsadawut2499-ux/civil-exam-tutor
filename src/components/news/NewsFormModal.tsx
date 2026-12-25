@@ -21,7 +21,9 @@ type NewsFormState = {
   agencyName: string;
   position: string;
   openings: string;
+  salary: string;
   publishedDate: string;
+  openDate: string;
   closeDate: string;
   examDate: string;
   examTopics: string;
@@ -38,7 +40,9 @@ function buildInitial(item: NewsPost | null): NewsFormState {
       agencyName: "",
       position: "นายช่างโยธาปฏิบัติงาน",
       openings: "",
+      salary: "",
       publishedDate: "",
+      openDate: "",
       closeDate: "",
       examDate: "",
       examTopics: "",
@@ -53,7 +57,9 @@ function buildInitial(item: NewsPost | null): NewsFormState {
     agencyName: item.agencyName ?? item.title,
     position: item.position ?? "",
     openings: item.openings ?? "",
+    salary: item.salary ?? "",
     publishedDate: item.publishedDate ?? "",
+    openDate: item.openDate ?? "",
     closeDate: item.closeDate ?? "",
     examDate: item.examDate ?? "",
     examTopics: item.examTopics ?? item.summary ?? "",
@@ -117,7 +123,9 @@ export function NewsFormModal({
         agencyName: form.agencyName.trim(),
         position: form.position.trim(),
         openings: form.openings.trim() || null,
+        salary: form.salary.trim() || null,
         publishedDate: form.publishedDate.trim() || null,
+        openDate: form.openDate.trim() || null,
         closeDate: form.closeDate.trim() || null,
         examDate: form.examDate.trim() || null,
         examTopics: form.examTopics.trim() || null,
@@ -189,6 +197,7 @@ export function NewsFormModal({
                 className={INPUT_CLASS}
               >
                 <option value="open">เปิดรับสมัคร</option>
+                <option value="upcoming">กำลังจะเปิดรับ</option>
                 <option value="exam_date">วันสอบข้อเขียน</option>
                 <option value="candidate_list">ประกาศรายชื่อ</option>
                 <option value="study_guide">แนวข้อสอบ &amp; สรุปเนื้อหา</option>
@@ -286,9 +295,25 @@ export function NewsFormModal({
                 className={INPUT_CLASS}
               />
             </div>
+
+            <div>
+              <label htmlFor="news-salary" className="mb-1 block text-xs font-bold text-slate-700">
+                เงินเดือน
+              </label>
+              <input
+                id="news-salary"
+                type="text"
+                value={form.salary}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, salary: e.target.value }))
+                }
+                placeholder="เช่น 13,920 - 15,320 บาท"
+                className={INPUT_CLASS}
+              />
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label htmlFor="news-published-date" className="mb-1 block text-xs font-bold text-slate-700">
                 วันประกาศ
@@ -299,6 +324,21 @@ export function NewsFormModal({
                 value={form.publishedDate}
                 onChange={(e) =>
                   setForm((p) => ({ ...p, publishedDate: e.target.value }))
+                }
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="news-open-date" className="mb-1 block text-xs font-bold text-slate-700">
+                วันเปิดรับสมัคร
+              </label>
+              <input
+                id="news-open-date"
+                type="date"
+                value={form.openDate}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, openDate: e.target.value }))
                 }
                 className={INPUT_CLASS}
               />

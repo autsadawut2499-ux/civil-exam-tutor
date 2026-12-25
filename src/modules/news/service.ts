@@ -42,6 +42,7 @@ const optionalExternalUrl = z
 
 const statusEnum = z.enum([
   "open",
+  "upcoming",
   "exam_date",
   "candidate_list",
   "study_guide",
@@ -59,7 +60,9 @@ export const createNewsPostSchema = z.object({
   agencyName: z.string().trim().min(1, "กรุณาระบุชื่อหน่วยงาน").max(255),
   position: z.string().trim().min(1, "กรุณาระบุตำแหน่ง").max(255),
   openings: optionalTrimmed(120),
+  salary: optionalTrimmed(120),
   publishedDate: optionalIsoDate,
+  openDate: optionalIsoDate,
   closeDate: optionalIsoDate,
   examDate: optionalIsoDate,
   examTopics: optionalTrimmed(2000),
@@ -77,7 +80,9 @@ export const updateNewsPostSchema = z.object({
   agencyName: z.string().trim().min(1, "กรุณาระบุชื่อหน่วยงาน").max(255).optional(),
   position: z.string().trim().min(1, "กรุณาระบุตำแหน่ง").max(255).optional(),
   openings: optionalTrimmed(120),
+  salary: optionalTrimmed(120),
   publishedDate: optionalIsoDate,
+  openDate: optionalIsoDate,
   closeDate: optionalIsoDate,
   examDate: optionalIsoDate,
   examTopics: optionalTrimmed(2000),
@@ -123,6 +128,8 @@ async function ensureCivilNewsPostsTable() {
       ADD COLUMN IF NOT EXISTS "agency_name" varchar(255),
       ADD COLUMN IF NOT EXISTS "position" varchar(255),
       ADD COLUMN IF NOT EXISTS "openings" varchar(120),
+      ADD COLUMN IF NOT EXISTS "salary" varchar(120),
+      ADD COLUMN IF NOT EXISTS "open_date" varchar(20),
       ADD COLUMN IF NOT EXISTS "close_date" varchar(20),
       ADD COLUMN IF NOT EXISTS "exam_date" varchar(20),
       ADD COLUMN IF NOT EXISTS "exam_topics" text,
@@ -142,6 +149,7 @@ function toDto(row: typeof civilNewsPosts.$inferSelect): NewsPost {
       : "announcement";
   const validStatuses = new Set<NewsStatusTag>([
     "open",
+    "upcoming",
     "exam_date",
     "candidate_list",
     "study_guide",
@@ -165,7 +173,9 @@ function toDto(row: typeof civilNewsPosts.$inferSelect): NewsPost {
     agencyName: row.agencyName ?? null,
     position: row.position ?? null,
     openings: row.openings ?? null,
+    salary: row.salary ?? null,
     publishedDate: row.publishedDate ?? null,
+    openDate: row.openDate ?? null,
     closeDate: row.closeDate ?? null,
     examDate: row.examDate ?? null,
     examTopics: row.examTopics ?? null,
@@ -225,7 +235,9 @@ export async function createNewsPost(
       agencyName: input.agencyName,
       position: input.position,
       openings: input.openings ?? null,
+      salary: input.salary ?? null,
       publishedDate: input.publishedDate ?? todayIso,
+      openDate: input.openDate ?? null,
       closeDate: input.closeDate ?? null,
       examDate: input.examDate ?? null,
       examTopics: input.examTopics ?? null,
@@ -256,8 +268,10 @@ export async function updateNewsPost(
   if (patch.agencyName !== undefined) updateValues.agencyName = patch.agencyName;
   if (patch.position !== undefined) updateValues.position = patch.position;
   if (patch.openings !== undefined) updateValues.openings = patch.openings;
+  if (patch.salary !== undefined) updateValues.salary = patch.salary;
   if (patch.publishedDate !== undefined)
     updateValues.publishedDate = patch.publishedDate;
+  if (patch.openDate !== undefined) updateValues.openDate = patch.openDate;
   if (patch.closeDate !== undefined) updateValues.closeDate = patch.closeDate;
   if (patch.examDate !== undefined) updateValues.examDate = patch.examDate;
   if (patch.examTopics !== undefined) updateValues.examTopics = patch.examTopics;

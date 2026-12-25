@@ -2,6 +2,7 @@ export type NewsCategory = "pinned" | "exam_schedule" | "announcement";
 
 export type NewsStatusTag =
   | "open"
+  | "upcoming"
   | "exam_date"
   | "candidate_list"
   | "study_guide"
@@ -19,7 +20,9 @@ export type NewsPost = {
   agencyName: string | null;
   position: string | null;
   openings: string | null;
+  salary: string | null;
   publishedDate: string | null;
+  openDate: string | null;
   closeDate: string | null;
   examDate: string | null;
   examTopics: string | null;
@@ -39,7 +42,9 @@ export type NewsPostInput = {
   agencyName: string;
   position: string;
   openings?: string | null;
+  salary?: string | null;
   publishedDate?: string | null;
+  openDate?: string | null;
   closeDate?: string | null;
   examDate?: string | null;
   examTopics?: string | null;
@@ -56,6 +61,7 @@ export const NEWS_CATEGORY_LABELS: Record<NewsCategory, string> = {
 
 export const NEWS_STATUS_LABELS: Record<NewsStatusTag, string> = {
   open: "เปิดรับสมัคร",
+  upcoming: "กำลังจะเปิดรับ",
   exam_date: "วันสอบข้อเขียน",
   candidate_list: "ประกาศรายชื่อ",
   study_guide: "แนวข้อสอบ & สรุปเนื้อหา",

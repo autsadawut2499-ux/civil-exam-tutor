@@ -58,6 +58,19 @@ function StatusBadge({
     );
   }
 
+  if (effectiveStatus === "upcoming") {
+    return (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700">
+        {item.isPinned ? (
+          <PinMiniIcon className="text-sky-600" />
+        ) : (
+          <span className="h-2 w-2 rounded-full bg-sky-500" aria-hidden />
+        )}
+        <span>{prefix}กำลังจะเปิดรับ</span>
+      </span>
+    );
+  }
+
   if (effectiveStatus === "open") {
     return (
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
@@ -426,8 +439,15 @@ export function NewsBoardScreen() {
                             </p>
                           ) : null}
                         </td>
-                        <td className="px-4 py-3.5 font-bold whitespace-nowrap text-slate-800">
-                          {item.openings || "—"}
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <p className="font-bold text-slate-800">
+                            {item.openings || "—"}
+                          </p>
+                          {item.salary ? (
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {item.salary}
+                            </p>
+                          ) : null}
                         </td>
                         <td className="px-4 py-3.5 whitespace-nowrap">
                           <p

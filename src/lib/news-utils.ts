@@ -29,20 +29,47 @@ export function resolveNewsStatus(
   item: NewsPost,
   now: Date | null,
 ): ResolvedNewsStatus {
+  const openDateObj = parseIsoDateLocal(item.openDate);
   const closeDateObj = parseIsoDateLocal(item.closeDate);
+  const daysUntilOpen =
+    now && openDateObj ? diffCalendarDays(openDateObj, now) : null;
   const daysUntilClose =
     now && closeDateObj ? diffCalendarDays(closeDateObj, now) : null;
 
+  const isRegistrationType =
+    item.statusTag === "open" ||
+    item.statusTag === "upcoming" ||
+    item.statusTag === "none" ||
+    item.statusTag === "updated";
+
   const isAutoClosed =
-    daysUntilClose !== null &&
-    daysUntilClose < 0 &&
-    (item.statusTag === "open" ||
-      item.statusTag === "none" ||
-      item.statusTag === "updated");
+    daysUntilClose !== null && daysUntilClose < 0 && isRegistrationType;
+
+  const isAutoUpcoming =
+    !isAutoClosed &&
+    daysUntilOpen !== null &&
+    daysUntilOpen > 0 &&
+    isRegistrationType;
 
   const effectiveStatus: NewsStatusTag = isAutoClosed
     ? "closed"
-    : item.statusTag;
+    : isAutoUpcoming
+      ? "upcoming"
+      : item.statusTag;
+
+  if (effectiveStatus === "upcoming" && item.openDate) {
+    const countdownText =
+      daysUntilOpen !== null && daysUntilOpen > 0
+        ? `(เปิดรับในอีก ${daysUntilOpen} วัน)`
+        : null;
+    return {
+      effectiveStatus: "upcoming",
+      isAutoClosed: false,
+      daysUntilClose,
+      primaryDateText: `เปิดรับ: ${formatThaiBuddhistDate(item.openDate)}`,
+      countdownText,
+    };
+  }
 
   if (effectiveStatus === "closed" && item.closeDate) {
     return {
