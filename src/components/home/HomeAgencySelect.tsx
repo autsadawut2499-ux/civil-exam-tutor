@@ -12,7 +12,9 @@ import {
 } from "@/components/home/agency-home-options";
 import { NewsCard } from "@/components/news/NewsCard";
 import { NewsFormModal } from "@/components/news/NewsFormModal";
+import { formatThaiBuddhistDate } from "@/lib/applications-utils";
 import { writeLocalPreferences } from "@/lib/learner-preferences";
+import { resolveNewsStatus } from "@/lib/news-utils";
 import type { NewsPost, NewsPostInput } from "@/types/news";
 
 type HomeFilterKey =
@@ -23,6 +25,16 @@ type HomeFilterKey =
   | "oag"
   | "news"
   | "popular";
+
+type AgencyOpenMeta = {
+  post: NewsPost;
+  daysUntilClose: number | null;
+};
+
+type AgencyScheduleMeta = {
+  post: NewsPost;
+  label: string;
+};
 
 const FILTER_PILLS: Array<{ key: HomeFilterKey; label: string }> = [
   { key: "all", label: "ทั้งหมด" },
@@ -47,6 +59,23 @@ const POPULAR_SLUGS = new Set([
 
 const DPD_GROUP_SLUGS = new Set(["dpd", "doh", "drr", "rid"]);
 const LOCAL_GROUP_SLUGS = new Set(["dola", "bma"]);
+
+function findMatchingAgencySlug(post: NewsPost): string | null {
+  if (post.agencySlug) {
+    return post.agencySlug;
+  }
+  const name = (post.agencyName || post.title || "").trim().toLowerCase();
+  if (!name) {
+    return null;
+  }
+  const matched = HOME_AGENCY_OPTIONS.find(
+    (opt) =>
+      name === opt.title.toLowerCase() ||
+      name.includes(opt.title.toLowerCase()) ||
+      opt.title.toLowerCase().includes(name),
+  );
+  return matched ? matched.slug : null;
+}
 
 export function HomeAgencySelect() {
   const router = useRouter();
@@ -80,7 +109,7 @@ export function HomeAgencySelect() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/news?limit=6", { cache: "no-store" })
+    fetch("/api/news", { cache: "no-store" })
       .then(
         (res) =>
           res.json() as Promise<{ items?: NewsPost[]; isAdmin?: boolean }>,
@@ -110,15 +139,53 @@ export function HomeAgencySelect() {
     };
   }, []);
 
-  const openAgencySlugs = useMemo(() => {
-    const set = new Set<string>();
+  /** เชื่อมประกาศ "เปิดรับสมัคร" ที่ยังไม่หมดเขตจากกระดานข่าวสารกับแต่ละหน่วยงาน */
+  const { openAgencyMap, scheduleAgencyMap } = useMemo(() => {
+    const openMap = new Map<string, AgencyOpenMeta>();
+    const schedMap = new Map<string, AgencyScheduleMeta>();
+
     for (const post of newsItems) {
-      if (post.statusTag === "open" && post.agencySlug) {
-        set.add(post.agencySlug);
+      const slug = findMatchingAgencySlug(post);
+      if (!slug) {
+        continue;
+      }
+      const resolved = resolveNewsStatus(post, now);
+      if (
+        resolved.effectiveStatus === "open" &&
+        (resolved.daysUntilClose === null || resolved.daysUntilClose >= 0)
+      ) {
+        const existing = openMap.get(slug);
+        const existingDays = existing?.daysUntilClose ?? Number.MAX_SAFE_INTEGER;
+        const currentDays = resolved.daysUntilClose ?? Number.MAX_SAFE_INTEGER;
+        if (!existing || currentDays < existingDays) {
+          openMap.set(slug, {
+            post,
+            daysUntilClose: resolved.daysUntilClose,
+          });
+        }
+      } else if (
+        (resolved.effectiveStatus === "exam_date" ||
+          resolved.effectiveStatus === "candidate_list") &&
+        !schedMap.has(slug)
+      ) {
+        const dateStr = post.examDate
+          ? formatThaiBuddhistDate(post.examDate)
+          : post.publishedDate
+            ? formatThaiBuddhistDate(post.publishedDate)
+            : "";
+        const prefix =
+          resolved.effectiveStatus === "exam_date"
+            ? "ประกาศสอบแล้ว"
+            : "ประกาศรายชื่อแล้ว";
+        schedMap.set(slug, {
+          post,
+          label: dateStr ? `${prefix} • ${dateStr}` : prefix,
+        });
       }
     }
-    return set;
-  }, [newsItems]);
+
+    return { openAgencyMap: openMap, scheduleAgencyMap: schedMap };
+  }, [newsItems, now]);
 
   const filteredNews = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -128,6 +195,8 @@ export function HomeAgencySelect() {
       }
       return (
         item.title.toLowerCase().includes(q) ||
+        (item.agencyName?.toLowerCase().includes(q) ?? false) ||
+        (item.position?.toLowerCase().includes(q) ?? false) ||
         (item.summary?.toLowerCase().includes(q) ?? false)
       );
     });
@@ -136,15 +205,19 @@ export function HomeAgencySelect() {
 
   const filteredAgencies = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return HOME_AGENCY_OPTIONS.filter((agency) => {
-      if (q && !agency.title.toLowerCase().includes(q) && !agency.slug.includes(q)) {
+    const matched = HOME_AGENCY_OPTIONS.filter((agency) => {
+      if (
+        q &&
+        !agency.title.toLowerCase().includes(q) &&
+        !agency.slug.includes(q)
+      ) {
         return false;
       }
       if (activeFilter === "all" || activeFilter === "news") {
         return true;
       }
       if (activeFilter === "open") {
-        return openAgencySlugs.has(agency.slug);
+        return openAgencyMap.has(agency.slug);
       }
       if (activeFilter === "dpd") {
         return DPD_GROUP_SLUGS.has(agency.slug);
@@ -160,7 +233,21 @@ export function HomeAgencySelect() {
       }
       return true;
     });
-  }, [query, activeFilter, openAgencySlugs]);
+
+    // ดันกรมที่มีประกาศ "เปิดรับสมัคร" (ยังไม่หมดเขต) ขึ้นเรียงด้านบนสุดก่อนกรมอื่น
+    return [...matched].sort((a, b) => {
+      const openA = openAgencyMap.get(a.slug);
+      const openB = openAgencyMap.get(b.slug);
+      if (openA && !openB) return -1;
+      if (!openA && openB) return 1;
+      if (openA && openB) {
+        const daysA = openA.daysUntilClose ?? Number.MAX_SAFE_INTEGER;
+        const daysB = openB.daysUntilClose ?? Number.MAX_SAFE_INTEGER;
+        if (daysA !== daysB) return daysA - daysB;
+      }
+      return 0;
+    });
+  }, [query, activeFilter, openAgencyMap]);
 
   async function handleCreateNews(payload: NewsPostInput) {
     const res = await fetch("/api/news", {
@@ -177,7 +264,7 @@ export function HomeAgencySelect() {
 
   return (
     <div className="home-landing-v2 space-y-8">
-      {/* 2. Hero & Search */}
+      {/* Hero & Search */}
       <header className="flex flex-col items-center pt-2 text-center">
         <div className="mb-4 flex h-[86px] w-[86px] items-center justify-center rounded-full border-4 border-white bg-gradient-to-br from-sky-100 via-white to-blue-100 p-1.5 shadow-[0_12px_32px_rgba(37,99,235,0.18)]">
           <Image
@@ -247,7 +334,7 @@ export function HomeAgencySelect() {
         </form>
       </header>
 
-      {/* 3. กระดานข่าวสารและประกาศล่าสุด */}
+      {/* กระดานข่าวสารและประกาศล่าสุด */}
       <section aria-label="กระดานข่าวสารและประกาศล่าสุด" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 sm:text-lg">
@@ -332,7 +419,7 @@ export function HomeAgencySelect() {
         )}
       </section>
 
-      {/* 4. แท็บกรอง & การ์ดหน่วยงาน 4 คอลัมน์ */}
+      {/* แท็บกรอง & การ์ดหน่วยงาน 4 คอลัมน์ */}
       <section aria-label="เลือกหน่วยงานราชการ" className="space-y-4">
         <div
           role="tablist"
@@ -341,6 +428,7 @@ export function HomeAgencySelect() {
         >
           {FILTER_PILLS.map((pill) => {
             const active = activeFilter === pill.key;
+            const isOpenPill = pill.key === "open";
             return (
               <button
                 key={pill.key}
@@ -354,13 +442,25 @@ export function HomeAgencySelect() {
                   }
                   setActiveFilter(pill.key);
                 }}
-                className={`rounded-full border px-4 py-1.5 text-xs font-bold transition sm:text-[13px] ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-bold transition sm:text-[13px] ${
                   active
                     ? "border-blue-700 bg-blue-700 text-white shadow-xs"
                     : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700"
                 }`}
               >
-                {pill.label}
+                {isOpenPill ? (
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      active ? "bg-emerald-300" : "bg-emerald-500"
+                    }`}
+                    aria-hidden
+                  />
+                ) : null}
+                <span>
+                  {isOpenPill && openAgencyMap.size > 0
+                    ? `${pill.label} (${openAgencyMap.size})`
+                    : pill.label}
+                </span>
               </button>
             );
           })}
@@ -369,7 +469,9 @@ export function HomeAgencySelect() {
         {filteredAgencies.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
             <p className="text-sm font-bold text-slate-700">
-              ไม่พบหน่วยงานที่ตรงกับเงื่อนไขการค้นหา
+              {activeFilter === "open"
+                ? "ขณะนี้ยังไม่มีประกาศเปิดรับสมัครที่ยังไม่หมดเขตในกระดานข่าวสาร"
+                : "ไม่พบหน่วยงานที่ตรงกับเงื่อนไขการค้นหา"}
             </p>
             <button
               type="button"
@@ -389,20 +491,23 @@ export function HomeAgencySelect() {
                 key={option.id}
                 option={option}
                 isPopular={POPULAR_SLUGS.has(option.slug)}
-                isOpen={openAgencySlugs.has(option.slug)}
+                openMeta={openAgencyMap.get(option.slug) ?? null}
+                scheduleMeta={scheduleAgencyMap.get(option.slug) ?? null}
               />
             ))}
           </div>
         )}
       </section>
 
-      <NewsFormModal
-        key={newsModalOpen ? "home-new-news" : "home-closed-news"}
-        open={newsModalOpen}
-        initialItem={null}
-        onClose={() => setNewsModalOpen(false)}
-        onSave={handleCreateNews}
-      />
+      {isAdmin ? (
+        <NewsFormModal
+          key={newsModalOpen ? "home-new-news" : "home-closed-news"}
+          open={newsModalOpen}
+          initialItem={null}
+          onClose={() => setNewsModalOpen(false)}
+          onSave={handleCreateNews}
+        />
+      ) : null}
     </div>
   );
 }
@@ -410,16 +515,41 @@ export function HomeAgencySelect() {
 function AgencyCard({
   option,
   isPopular,
-  isOpen,
+  openMeta,
+  scheduleMeta,
 }: {
   option: HomeAgencyOption;
   isPopular: boolean;
-  isOpen: boolean;
+  openMeta: AgencyOpenMeta | null;
+  scheduleMeta: AgencyScheduleMeta | null;
 }) {
   const href = `/exam?agency=${encodeURIComponent(option.slug)}`;
+  const isOpen = openMeta !== null;
+
+  const openBadgeText = !openMeta
+    ? null
+    : openMeta.daysUntilClose === null
+      ? "เปิดรับสมัคร"
+      : openMeta.daysUntilClose === 0
+        ? "เปิดรับสมัคร • ปิดรับวันนี้"
+        : `เปิดรับสมัคร • เหลือ ${openMeta.daysUntilClose} วัน`;
+
+  const positionLine = openMeta
+    ? [openMeta.post.position, openMeta.post.openings].filter(Boolean).join(" • ")
+    : scheduleMeta
+      ? [scheduleMeta.post.position, scheduleMeta.post.openings]
+          .filter(Boolean)
+          .join(" • ")
+      : null;
 
   return (
-    <article className="flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_6px_20px_rgba(15,23,42,0.05)] transition hover:border-blue-300 hover:shadow-[0_12px_28px_rgba(37,99,235,0.1)]">
+    <article
+      className={`flex h-full flex-col justify-between rounded-2xl border p-4 transition ${
+        isOpen
+          ? "border-emerald-300/90 bg-emerald-50/70 shadow-[0_6px_22px_rgba(16,185,129,0.10)] hover:border-emerald-400 hover:shadow-[0_12px_28px_rgba(16,185,129,0.16)]"
+          : "border-slate-200/90 bg-white shadow-[0_6px_20px_rgba(15,23,42,0.05)] hover:border-blue-300 hover:shadow-[0_12px_28px_rgba(37,99,235,0.10)]"
+      }`}
+    >
       <div className="flex items-start gap-3">
         <div className="shrink-0">
           <AgencySealIcon optionId={option.id} accent={option.accent} />
@@ -428,13 +558,32 @@ function AgencyCard({
           <h3 className="line-clamp-2 text-[14.5px] font-extrabold leading-snug text-slate-900">
             {option.title}
           </h3>
-          {isOpen ? (
-            <p className="mt-1 text-[11px] font-bold text-emerald-600">
-              เปิดรับสมัครอยู่
+
+          {openBadgeText ? (
+            <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden />
+              <span>{openBadgeText}</span>
+            </span>
+          ) : scheduleMeta ? (
+            <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+              <span>{scheduleMeta.label}</span>
+            </span>
+          ) : null}
+
+          {positionLine ? (
+            <p className="mt-1 line-clamp-1 text-[11.5px] font-medium text-slate-600">
+              {positionLine}
             </p>
           ) : null}
+
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+            <span
+              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                isOpen
+                  ? "bg-white/80 text-slate-700"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
               ข้อสอบ &amp; เฉลยละเอียด
             </span>
             {isPopular ? (
@@ -455,7 +604,11 @@ function AgencyCard({
             generateMode: "agency",
           });
         }}
-        className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-blue-600 hover:bg-blue-50 hover:text-blue-700"
+        className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+          isOpen
+            ? "border-emerald-300 bg-white/90 text-emerald-900 hover:border-emerald-600 hover:bg-emerald-100/70"
+            : "border-slate-200 bg-white text-slate-800 hover:border-blue-600 hover:bg-blue-50 hover:text-blue-700"
+        }`}
       >
         <span>เข้าสู่คลังข้อสอบ</span>
         <span aria-hidden>→</span>
