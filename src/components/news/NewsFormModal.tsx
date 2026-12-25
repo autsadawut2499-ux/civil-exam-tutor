@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { HOME_AGENCY_OPTIONS } from "@/components/home/agency-home-options";
 import { isValidExternalUrlOrEmpty } from "@/lib/applications-utils";
@@ -10,6 +10,8 @@ import type {
   NewsPostInput,
   NewsStatusTag,
 } from "@/types/news";
+
+const CUSTOM_AGENCY_VALUE = "__other__";
 
 const INPUT_CLASS =
   "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20";
@@ -53,7 +55,11 @@ function buildInitial(item: NewsPost | null): NewsFormState {
   return {
     statusTag: item.statusTag,
     isPinned: item.isPinned,
-    agencySlug: item.agencySlug ?? "",
+    agencySlug: item.agencySlug
+      ? item.agencySlug
+      : item.agencyName
+        ? CUSTOM_AGENCY_VALUE
+        : "",
     agencyName: item.agencyName ?? item.title,
     position: item.position ?? "",
     openings: item.openings ?? "",
@@ -84,6 +90,7 @@ export function NewsFormModal({
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const agencyNameInputRef = useRef<HTMLInputElement>(null);
 
   if (!open) {
     return null;
@@ -119,7 +126,10 @@ export function NewsFormModal({
         category,
         isPinned: form.isPinned,
         statusTag: form.statusTag,
-        agencySlug: form.agencySlug || null,
+        agencySlug:
+          form.agencySlug && form.agencySlug !== CUSTOM_AGENCY_VALUE
+            ? form.agencySlug
+            : null,
         agencyName: form.agencyName.trim(),
         position: form.position.trim(),
         openings: form.openings.trim() || null,
@@ -228,6 +238,20 @@ export function NewsFormModal({
                 value={form.agencySlug}
                 onChange={(e) => {
                   const slug = e.target.value;
+                  if (slug === CUSTOM_AGENCY_VALUE) {
+                    const wasFromList = HOME_AGENCY_OPTIONS.some(
+                      (a) => a.title === form.agencyName,
+                    );
+                    setForm((p) => ({
+                      ...p,
+                      agencySlug: CUSTOM_AGENCY_VALUE,
+                      agencyName: wasFromList ? "" : p.agencyName,
+                    }));
+                    window.requestAnimationFrame(() => {
+                      agencyNameInputRef.current?.focus();
+                    });
+                    return;
+                  }
                   const found = HOME_AGENCY_OPTIONS.find((a) => a.slug === slug);
                   setForm((p) => ({
                     ...p,
@@ -237,12 +261,13 @@ export function NewsFormModal({
                 }}
                 className={INPUT_CLASS}
               >
-                <option value="">— เลือกหรือพิมพ์ชื่อหน่วยงานเอง —</option>
+                <option value="">— เลือกหน่วยงาน —</option>
                 {HOME_AGENCY_OPTIONS.map((agency) => (
                   <option key={agency.slug} value={agency.slug}>
                     {agency.title}
                   </option>
                 ))}
+                <option value={CUSTOM_AGENCY_VALUE}>อื่นๆ (กรอกเอง)</option>
               </select>
             </div>
 
@@ -251,6 +276,7 @@ export function NewsFormModal({
                 ชื่อหน่วยงาน <span className="text-rose-600">*</span>
               </label>
               <input
+                ref={agencyNameInputRef}
                 id="news-agency-name"
                 type="text"
                 required
@@ -258,7 +284,7 @@ export function NewsFormModal({
                 onChange={(e) =>
                   setForm((p) => ({ ...p, agencyName: e.target.value }))
                 }
-                placeholder="เช่น กรมโยธาธิการและผังเมือง"
+                placeholder="เช่น กรมโยธาธิการและผังเมือง หรือชื่อหน่วยงานอื่นๆ"
                 className={INPUT_CLASS}
               />
             </div>
