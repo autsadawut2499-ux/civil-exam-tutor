@@ -52,12 +52,17 @@ export const APP_HAMBURGER_NAV = [
  * Labels come from `navbar-i18n` (TH / EN) via `navKey`.
  */
 export const APP_DESKTOP_TOP_NAV = [
-  { href: "/", navKey: "home", kind: "link" },
-  { href: "/exam", navKey: "exam", kind: "exam" },
-  { href: "/applications", navKey: "applications", kind: "link" },
-  { href: "/advisor", navKey: "advisor", kind: "link" },
-  { href: "/history", navKey: "history", kind: "link" },
-  { href: "/media", navKey: "media", kind: "link" },
-  { href: "/calculator", navKey: "calculator", kind: "link" },
-  { href: "/profile", navKey: "profile", kind: "profile" },
+  { href: "/", navKey: "home", kind: "link", group: "primary" },
+  { href: "/exam", navKey: "exam", kind: "exam", group: "primary" },
+  {
+    href: "/applications",
+    navKey: "applications",
+    kind: "link",
+    group: "primary",
+  },
+  { href: "/advisor", navKey: "advisor", kind: "link", group: "primary" },
+  { href: "/history", navKey: "history", kind: "link", group: "more" },
+  { href: "/media", navKey: "media", kind: "link", group: "more" },
+  { href: "/calculator", navKey: "calculator", kind: "link", group: "more" },
+  { href: "/profile", navKey: "profile", kind: "profile", group: "profile" },
 ] as const;

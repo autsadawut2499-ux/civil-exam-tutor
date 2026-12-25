@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
 import { APP_DESKTOP_TOP_NAV } from "@/components/nav-config";
@@ -81,6 +81,33 @@ export function AppShellTopBar() {
   const [examHref, setExamHref] = useState("/exam");
   const [alertCount, setAlertCount] = useState(0);
   const [authUser, setAuthUser] = useState<PublicAuthUser | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen) {
+      return;
+    }
+    function handlePointerDown(event: MouseEvent) {
+      if (
+        moreRef.current &&
+        !moreRef.current.contains(event.target as Node)
+      ) {
+        setMoreOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMoreOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [moreOpen]);
 
   useEffect(() => {
     setLocale(readNavbarLocale());
@@ -168,7 +195,13 @@ export function AppShellTopBar() {
   const copy = NAVBAR_COPY[locale] ?? NAVBAR_COPY.th;
   const brand = navbarBrand(locale);
   const subtitle = navbarSubtitleForPath(pathname, locale);
-  const mainNav = APP_DESKTOP_TOP_NAV.filter((item) => item.kind !== "profile");
+  const primaryNav = APP_DESKTOP_TOP_NAV.filter(
+    (item) => item.group === "primary",
+  );
+  const moreNav = APP_DESKTOP_TOP_NAV.filter((item) => item.group === "more");
+  const moreActive = moreNav.some((item) =>
+    isNavActive(pathname, item.href, item.kind),
+  );
   const profileItem = APP_DESKTOP_TOP_NAV.find((item) => item.kind === "profile");
   const profileActive = profileItem
     ? isNavActive(pathname, profileItem.href, profileItem.kind)
@@ -201,7 +234,7 @@ export function AppShellTopBar() {
 
         <nav className="app-shell-topbar-nav" aria-label={copy.navAria || "เมนูเดสก์ท็อป"}>
           <ul className="app-shell-topbar-nav-list">
-            {mainNav.map((item) => {
+            {primaryNav.map((item) => {
               const active = isNavActive(pathname, item.href, item.kind);
               const href = item.kind === "exam" ? examHref : item.href;
               const label = navbarNavLabel(locale, item.navKey);
@@ -210,6 +243,7 @@ export function AppShellTopBar() {
                   <Link
                     href={href}
                     prefetch
+                    onClick={() => setMoreOpen(false)}
                     className={`app-shell-topbar-nav-link${
                       active ? " is-active" : ""
                     }`}
@@ -227,6 +261,65 @@ export function AppShellTopBar() {
                 </li>
               );
             })}
+
+            {moreNav.length > 0 ? (
+              <li ref={moreRef} className="app-shell-more-wrap">
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen((prev) => !prev)}
+                  className={`app-shell-topbar-nav-link app-shell-more-trigger${
+                    moreActive || moreOpen ? " is-active" : ""
+                  }`}
+                >
+                  <span>{locale === "en" ? "More" : "เพิ่มเติม"}</span>
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden
+                    className={`app-shell-more-chevron${moreOpen ? " is-open" : ""}`}
+                  >
+                    <path
+                      d="M6 9l6 6 6-6"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+
+                {moreOpen ? (
+                  <div
+                    role="menu"
+                    className="app-shell-more-menu"
+                    aria-label={locale === "en" ? "More menu" : "เมนูเพิ่มเติม"}
+                  >
+                    {moreNav.map((item) => {
+                      const active = isNavActive(pathname, item.href, item.kind);
+                      const label = navbarNavLabel(locale, item.navKey);
+                      return (
+                        <Link
+                          key={item.navKey}
+                          role="menuitem"
+                          href={item.href}
+                          prefetch
+                          onClick={() => setMoreOpen(false)}
+                          className={`app-shell-more-item${
+                            active ? " is-active" : ""
+                          }`}
+                        >
+                          {label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </li>
+            ) : null}
           </ul>
         </nav>
 
