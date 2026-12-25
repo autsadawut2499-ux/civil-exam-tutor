@@ -40,6 +40,11 @@ export const APP_HAMBURGER_NAV = [
     hint: "ติดตามวันรับสมัคร วันสอบ และลิงก์เอกสาร",
   },
   {
+    href: "/news",
+    label: "กระดานข่าวสาร",
+    hint: "ประกาศรับสมัคร กำหนดการสอบ และลิงก์เอกสาร",
+  },
+  {
     href: "/admin/login",
     label: "ปุ่มแอดมิน",
     hint: "เข้าสู่ระบบจัดการเนื้อหา",
@@ -61,6 +66,7 @@ export const APP_DESKTOP_TOP_NAV = [
     group: "primary",
   },
   { href: "/advisor", navKey: "advisor", kind: "link", group: "primary" },
+  { href: "/news", navKey: "news", kind: "link", group: "primary" },
   { href: "/history", navKey: "history", kind: "link", group: "more" },
   { href: "/media", navKey: "media", kind: "link", group: "more" },
   { href: "/calculator", navKey: "calculator", kind: "link", group: "more" },

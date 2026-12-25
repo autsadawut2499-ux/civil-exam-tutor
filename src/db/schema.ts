@@ -701,3 +701,23 @@ export const examApplications = pgTable("exam_applications", {
     .defaultNow()
     .notNull(),
 });
+
+/** กระดานข่าวสารและประกาศล่าสุด (ตั้งชื่อแยก `civil_news_posts` ไม่ชนตารางอื่นใน Neon) */
+export const civilNewsPosts = pgTable("civil_news_posts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  summary: text("summary"),
+  category: varchar("category", { length: 32 }).notNull().default("announcement"),
+  isPinned: boolean("is_pinned").notNull().default(false),
+  agencySlug: varchar("agency_slug", { length: 64 }),
+  publishedDate: varchar("published_date", { length: 20 }),
+  statusTag: varchar("status_tag", { length: 32 }).notNull().default("none"),
+  driveUrl: text("drive_url"),
+  createdByProfileId: uuid("created_by_profile_id"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});

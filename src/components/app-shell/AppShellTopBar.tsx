@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { APP_DESKTOP_TOP_NAV } from "@/components/nav-config";
 import {
@@ -77,6 +77,7 @@ function LanguageToggle({
 
 export function AppShellTopBar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [locale, setLocale] = useState<NavbarLocale>("th");
   const [examHref, setExamHref] = useState("/exam");
   const [alertCount, setAlertCount] = useState(0);
@@ -324,6 +325,29 @@ export function AppShellTopBar() {
         </nav>
 
         <div className="app-shell-topbar-trailing">
+          <button
+            type="button"
+            aria-label={locale === "en" ? "Search" : "ค้นหา"}
+            onClick={() => {
+              if (pathname === "/") {
+                const input = document.getElementById(
+                  "home-search-input",
+                ) as HTMLInputElement | null;
+                if (input) {
+                  input.scrollIntoView({ behavior: "smooth", block: "center" });
+                  input.focus();
+                  return;
+                }
+              }
+              router.push("/?focus=search");
+            }}
+            className="app-shell-search-btn"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
+              <path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
           <LanguageToggle
             locale={locale}
             onChange={changeLocale}
@@ -353,7 +377,7 @@ export function AppShellTopBar() {
               prefetch
               className={`app-shell-login-btn${profileActive ? " is-active" : ""}`}
             >
-              {locale === "en" ? "Log in" : "ล็อกอิน"}
+              {locale === "en" ? "Sign in" : "เข้าสู่ระบบ"}
             </Link>
           )}
         </div>

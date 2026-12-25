@@ -8,6 +8,7 @@ export type NavbarNavKey =
   | "exam"
   | "applications"
   | "advisor"
+  | "news"
   | "history"
   | "media"
   | "calculator"
@@ -29,6 +30,7 @@ type NavbarCopy = {
     advisor: string;
     exam: string;
     applications: string;
+    news: string;
     generate: string;
     review: string;
     admin: string;
@@ -48,6 +50,7 @@ export const NAVBAR_COPY: Record<NavbarLocale, NavbarCopy> = {
       exam: "ทำแบบทดสอบ",
       applications: "สถานะการสมัครสอบ",
       advisor: "AI ที่ปรึกษา",
+      news: "กระดานข่าวสาร",
       history: "ประวัติการสอบ",
       media: "คลิปวิดีโอ",
       calculator: "เครื่องคิดเลข",
@@ -62,6 +65,7 @@ export const NAVBAR_COPY: Record<NavbarLocale, NavbarCopy> = {
       advisor: "AI ที่ปรึกษา",
       exam: "หน้าทำแบบทดสอบ",
       applications: "สถานะการสมัครสอบ",
+      news: "กระดานข่าวสาร",
       generate: "สร้างข้อสอบ",
       review: "ทวนข้อผิด",
       admin: "หน้าแอดมิน",
@@ -79,6 +83,7 @@ export const NAVBAR_COPY: Record<NavbarLocale, NavbarCopy> = {
       exam: "Practice",
       applications: "Applications",
       advisor: "AI Advisor",
+      news: "News",
       history: "History",
       media: "Videos",
       calculator: "Calculator",
@@ -93,6 +98,7 @@ export const NAVBAR_COPY: Record<NavbarLocale, NavbarCopy> = {
       advisor: "AI Advisor",
       exam: "Practice exam",
       applications: "Exam applications",
+      news: "News & announcements",
       generate: "Generate exam",
       review: "Review wrong answers",
       admin: "Admin",
@@ -106,6 +112,7 @@ const NAV_LABEL_FALLBACK: Record<NavbarNavKey, { th: string; en: string }> = {
   exam: { th: "ทำแบบทดสอบ", en: "Practice" },
   applications: { th: "สถานะการสมัครสอบ", en: "Applications" },
   advisor: { th: "AI ที่ปรึกษา", en: "AI Advisor" },
+  news: { th: "กระดานข่าวสาร", en: "News" },
   history: { th: "ประวัติการสอบ", en: "History" },
   media: { th: "คลิปวิดีโอ", en: "Videos" },
   calculator: { th: "เครื่องคิดเลข", en: "Calculator" },
@@ -207,6 +214,9 @@ export function navbarSubtitleForPath(
   }
   if (pathname.startsWith("/applications")) {
     return copy.applications;
+  }
+  if (pathname.startsWith("/news")) {
+    return copy.news;
   }
   if (pathname.startsWith("/generate")) {
     return copy.generate;

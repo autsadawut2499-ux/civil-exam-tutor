@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import { HomeAgencySelect } from "@/components/home/HomeAgencySelect";
 import { HomeSeoSection } from "@/components/seo/HomeSeoSection";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -36,7 +38,15 @@ export default function HomePage() {
         ])}
       />
       <div className="home-page">
-        <HomeAgencySelect />
+        <Suspense
+          fallback={
+            <div className="py-12 text-center text-sm text-slate-500">
+              กำลังโหลดศูนย์รวมข้อสอบนายช่างโยธา...
+            </div>
+          }
+        >
+          <HomeAgencySelect />
+        </Suspense>
         <HomeSeoSection />
       </div>
     </>

@@ -6989,3 +6989,84 @@ html[data-viewport="mobile"] .app-shell-login-btn {
   background: #1d4ed8;
   color: #ffffff;
 }
+
+/* Crisp white-and-soft-blue desktop topbar polish matching the reference UI */
+html[data-viewport="desktop"] .app-shell-topbar {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+}
+
+html[data-viewport="desktop"] .app-shell-topbar-brand {
+  color: #1e3a8a;
+}
+
+html[data-viewport="desktop"] .app-shell-topbar-sub {
+  color: #64748b;
+}
+
+html[data-viewport="desktop"] .app-shell-topbar-nav-link {
+  padding: 0.4rem 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+html[data-viewport="desktop"] .app-shell-topbar-nav-link:hover {
+  color: #1d4ed8;
+  border-bottom-color: rgba(29, 78, 216, 0.3);
+}
+
+html[data-viewport="desktop"] .app-shell-topbar-nav-link.is-active {
+  color: #1d4ed8;
+  border-bottom-color: #1d4ed8;
+}
+
+html[data-viewport="desktop"] .app-shell-nav-badge {
+  background: #facc15;
+  color: #0f172a;
+}
+
+.app-shell-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.app-shell-search-btn:hover {
+  background: #f1f5f9;
+  color: #1d4ed8;
+}
+
+html[data-viewport="mobile"] .app-shell-search-btn {
+  display: none;
+}
+
+html[data-viewport="desktop"] .app-shell-login-btn {
+  border-radius: 0.65rem;
+  border: 1px solid #1e40af;
+  background: #1e40af;
+  color: #ffffff;
+  padding: 0.42rem 0.95rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+html[data-viewport="desktop"] .app-shell-login-btn:hover,
+html[data-viewport="desktop"] .app-shell-login-btn.is-active {
+  background: #1d4ed8;
+}
+
+html[data-viewport="desktop"] body:has(.home-landing-v2) .app-main,
+html[data-viewport="desktop"] body:has(.news-board-page) .app-main {
+  max-width: min(82rem, calc(100vw - 2.5rem));
+}
