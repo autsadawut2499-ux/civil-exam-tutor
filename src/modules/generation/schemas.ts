@@ -1,14 +1,11 @@
 import { z } from "zod";
 
-import { AGENCY_CATALOG } from "@/modules/agencies/catalog";
 import { PROFESSIONAL_CIVIL_SUBJECTS } from "@/modules/subjects/catalog";
 
 const professionalSlugs = PROFESSIONAL_CIVIL_SUBJECTS.map((s) => s.slug) as [
   string,
   ...string[],
 ];
-
-const agencySlugs = AGENCY_CATALOG.map((a) => a.slug) as [string, ...string[]];
 
 export const sourceDocumentSchema = z.object({
   subject: z.object({
@@ -84,7 +81,13 @@ export const generateRequestSchema = z
   .object({
     source: sourceDocumentSchema.optional(),
     sampleSlug: z.enum(professionalSlugs).optional(),
-    agencySlug: z.enum(agencySlugs).optional(),
+    agencySlug: z
+      .string()
+      .trim()
+      .min(1)
+      .max(96)
+      .regex(/^[a-z0-9][a-z0-9-]*$/, "รหัสหน่วยงาน (agencySlug) ไม่ถูกต้อง")
+      .optional(),
     questionCount: z.number().int().min(1).max(200).default(100),
     setTitle: z.string().min(1).max(255).optional(),
     difficulty: z
